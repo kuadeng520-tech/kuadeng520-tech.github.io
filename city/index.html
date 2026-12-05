@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <meta name="color-scheme" content="dark" />
+    <!-- Empty inline icon: stops the browser fetching /favicon.ico. -->
+    <link rel="icon" href="data:," />
+    <title>魔都世界 · 上海 · 外滩—陆家嘴</title>
+    <!-- 首屏加载兜底 (v655, 镜像 client/index.html v351 口径): 纯内联样式与内容,
+         不依赖任何 JS/CSS 文件。网慢时 JS 包还没下载完, 先显示深色底 +
+         「魔都世界 · 加载中…」, 不再整页白屏; React 挂载后根节点内容被替换,
+         兜底自动消失。 -->
+    <style>
+      html, body { margin: 0; padding: 0; background: #0a0a1c; }
+      .boot-splash {
+        min-height: 100vh; min-height: 100dvh;
+        display: flex; flex-direction: column;
+        align-items: center; justify-content: center; gap: 18px;
+        background: #0a0a1c; color: #eef0ff;
+        font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+        text-align: center; padding: 24px;
+        box-sizing: border-box;
+      }
+      .boot-splash-title {
+        font-size: 30px; font-weight: 700; letter-spacing: 0.14em;
+        background: linear-gradient(100deg, #7c5cff 10%, #22d3ee 90%);
+        -webkit-background-clip: text; background-clip: text;
+        -webkit-text-fill-color: transparent; color: transparent;
+      }
+      .boot-splash-spinner {
+        width: 34px; height: 34px; border-radius: 50%;
+        border: 3px solid rgba(124, 92, 255, 0.25);
+        border-top-color: #22d3ee;
+        animation: boot-splash-spin 0.9s linear infinite;
+      }
+      .boot-splash-text { font-size: 14px; color: #9aa3cc; letter-spacing: 0.08em; }
+      @keyframes boot-splash-spin { to { transform: rotate(360deg); } }
+      @media (prefers-reduced-motion: reduce) {
+        .boot-splash-spinner { animation: none; }
+      }
+    </style>
+    <!-- v655 公开版准备：大文件走 jsDelivr CDN（按提交 pin 住），页面留 GitHub Pages。
+         占位 d82907ed69607e7664a252b2da061991ce2bc393 由 build-public.mjs 用 PUBLIC_ASSET_COMMIT
+         环境变量替换（40 位提交 SHA；缺省构建失败，不许静默用 @main——谣言侦探教训：
+         @main 版 wasm 回 403）。window.__CITY_ASSET_BASE__ 须在 bundle 之前注入，
+         assetManifest 模块初始化时读取；注入值非法时回落到默认 Pages 地址。 -->
+    <script>
+      window.__CITY_ASSET_BASE__ = "https://cdn.jsdelivr.net/gh/kuadeng520-tech/city-unbound-assets@d82907ed69607e7664a252b2da061991ce2bc393/assets";
+    </script>
+    
+  <link rel="stylesheet" crossorigin href="./assets/game-index-468aj7r8.css"><script type="module" crossorigin src="./assets/game-index-r0sdz0p1.js"></script></head>
+  <body>
+    <div data-public-game-root="">
+      <div class="boot-splash" role="status" aria-label="魔都世界正在加载">
+        <div class="boot-splash-title">魔都世界</div>
+        <div class="boot-splash-spinner" aria-hidden="true"></div>
+        <div class="boot-splash-text">加载中…网慢时请稍等片刻</div>
+      </div>
+    </div>
+  </body>
+</html>
