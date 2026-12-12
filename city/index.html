@@ -7,10 +7,14 @@
     <meta name="description" content="在上海外滩与陆家嘴之间自由生活，漫游、驾驶、打工、建设属于你的魔都人生。" />
     <meta name="author" content="夸灯（绯雪·铃）" />
     <meta name="theme-color" content="#0a0a1c" />
-    <link rel="icon" type="image/png" sizes="32x32" href="./assets/favicon-32-yscgg7gc.png" />
-    <link rel="apple-touch-icon" sizes="192x192" href="./assets/icon-192-m7g6a8we.png" />
-    <link rel="apple-touch-icon" sizes="512x512" href="./assets/icon-512-x9gz496y.png" />
-    <link rel="manifest" href="./assets/manifest-y86mzawh.json" />
+    <link rel="icon" type="image/png" sizes="32x32" href="./assets/favicon-32-182j0geg.png" />
+    <link rel="icon" type="image/png" sizes="16x16" href="./assets/favicon-16-rqmqf11s.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./assets/icon-180-ft3rs38g.png" />
+    <!-- 192/512 只作 PWA 清单图标的构建锚点：manifest.json 里是绝对 URL，
+         靠这两行让构建把文件发到 dist-public/assets/，URL 才能解析。 -->
+    <link rel="apple-touch-icon" sizes="192x192" href="./assets/icon-192-ce2csb7s.png" />
+    <link rel="apple-touch-icon" sizes="512x512" href="./assets/icon-512-vfdjt7jr.png" />
+    <link rel="manifest" href="./assets/manifest-dep2t56g.json" />
     <!-- R5：预加载 OG 图，同时让构建把该文件发到 dist-public/assets/，og:image 的绝对 URL 才能解析（构建不改写 meta content）。 -->
     <link rel="preload" as="image" href="./assets/og-1200x630-zwq6hn79.jpg" />
     <meta property="og:type" content="website" />
@@ -29,9 +33,8 @@
     <meta name="twitter:description" content="在上海外滩与陆家嘴之间自由生活，漫游、驾驶、打工、建设属于你的魔都人生。" />
     <meta name="twitter:image" content="https://kuadeng520-tech.github.io/city/assets/og-1200x630-zwq6hn79.jpg" />
     <title>魔都世界（上海模拟生活）</title>
-    <!-- 2026-12-10 R5：只预加载首屏封面一张图；media 与 <picture> 的 source 选择条件一致，竖屏只取 portrait、横屏只取横版。 -->
-    <link rel="preload" as="image" type="image/webp" media="(max-aspect-ratio: 3/4)" href="./assets/start-cover-portrait-8sqvfv24.webp" />
-    <link rel="preload" as="image" type="image/webp" media="(min-aspect-ratio: 3/4)" href="./assets/start-cover-h6bw2c8n.webp" />
+    <!-- 2026-12-12：开始页定版背景只有一张 16:9 真 4K 图，预加载这一张。 -->
+    <link rel="preload" as="image" type="image/png" href="./assets/start-page-bg-4k-rjb26myz.png" />
     <!-- 首屏加载兜底 (v655, 镜像 client/index.html v351 口径): 纯内联样式与内容,
          不依赖任何 JS/CSS 文件。网慢时 JS 包还没下载完, 先显示深色底 +
          「魔都世界 · 加载中…」, 不再整页白屏; React 挂载后根节点内容被替换,
@@ -74,7 +77,7 @@
       window.__CITY_ASSET_BASE__ = "https://cdn.jsdelivr.net/gh/kuadeng520-tech/city-unbound-assets@27e211e98d03cf8d81e9f4f66a9b787669a01f51/assets";
     </script>
     
-  <link rel="stylesheet" crossorigin href="./assets/game-index-y444fq1x.css"><script type="module" crossorigin src="./assets/game-index-jw62hc0j.js"></script></head>
+  <link rel="stylesheet" crossorigin href="./assets/game-index-pxy57yhn.css"><script type="module" crossorigin src="./assets/game-index-83gw833r.js"></script></head>
   <body>
     <div data-public-game-root="">
       <div class="boot-splash" role="status" aria-label="魔都世界正在加载">
