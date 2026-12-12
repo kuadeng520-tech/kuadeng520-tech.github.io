@@ -28,7 +28,7 @@
     <meta name="twitter:title" content="魔都世界 · 上海 · 外滩—陆家嘴" />
     <meta name="twitter:description" content="在上海外滩与陆家嘴之间自由生活，漫游、驾驶、打工、建设属于你的魔都人生。" />
     <meta name="twitter:image" content="https://kuadeng520-tech.github.io/city/assets/og-1200x630-zwq6hn79.jpg" />
-    <title>魔都世界（上海GTA）</title>
+    <title>魔都世界（上海模拟生活）</title>
     <!-- 2026-12-10 R5：只预加载首屏封面一张图；media 与 <picture> 的 source 选择条件一致，竖屏只取 portrait、横屏只取横版。 -->
     <link rel="preload" as="image" type="image/webp" media="(max-aspect-ratio: 3/4)" href="./assets/start-cover-portrait-8sqvfv24.webp" />
     <link rel="preload" as="image" type="image/webp" media="(min-aspect-ratio: 3/4)" href="./assets/start-cover-h6bw2c8n.webp" />
@@ -66,15 +66,15 @@
       }
     </style>
     <!-- v655 公开版准备：大文件走 jsDelivr CDN（按提交 pin 住），页面留 GitHub Pages。
-         占位 b4aac72d70453513d18eb30174199fcec82fbbb3 由 build-public.mjs 用 PUBLIC_ASSET_COMMIT
+         占位 27e211e98d03cf8d81e9f4f66a9b787669a01f51 由 build-public.mjs 用 PUBLIC_ASSET_COMMIT
          环境变量替换（40 位提交 SHA；缺省构建失败，不许静默用 @main——谣言侦探教训：
          @main 版 wasm 回 403）。window.__CITY_ASSET_BASE__ 须在 bundle 之前注入，
          assetManifest 模块初始化时读取；注入值非法时回落到默认 Pages 地址。 -->
     <script>
-      window.__CITY_ASSET_BASE__ = "https://cdn.jsdelivr.net/gh/kuadeng520-tech/city-unbound-assets@b4aac72d70453513d18eb30174199fcec82fbbb3/assets";
+      window.__CITY_ASSET_BASE__ = "https://cdn.jsdelivr.net/gh/kuadeng520-tech/city-unbound-assets@27e211e98d03cf8d81e9f4f66a9b787669a01f51/assets";
     </script>
     
-  <link rel="stylesheet" crossorigin href="./assets/game-index-y444fq1x.css"><script type="module" crossorigin src="./assets/game-index-ra46w8he.js"></script></head>
+  <link rel="stylesheet" crossorigin href="./assets/game-index-y444fq1x.css"><script type="module" crossorigin src="./assets/game-index-jw62hc0j.js"></script></head>
   <body>
     <div data-public-game-root="">
       <div class="boot-splash" role="status" aria-label="魔都世界正在加载">
