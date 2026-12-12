@@ -4,9 +4,34 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
     <meta name="color-scheme" content="dark" />
-    <!-- Empty inline icon: stops the browser fetching /favicon.ico. -->
-    <link rel="icon" href="data:," />
-    <title>魔都世界 · 上海 · 外滩—陆家嘴</title>
+    <meta name="description" content="在上海外滩与陆家嘴之间自由生活，漫游、驾驶、打工、建设属于你的魔都人生。" />
+    <meta name="author" content="夸灯（绯雪·铃）" />
+    <meta name="theme-color" content="#0a0a1c" />
+    <link rel="icon" type="image/png" sizes="32x32" href="./assets/favicon-32-yscgg7gc.png" />
+    <link rel="apple-touch-icon" sizes="192x192" href="./assets/icon-192-m7g6a8we.png" />
+    <link rel="apple-touch-icon" sizes="512x512" href="./assets/icon-512-x9gz496y.png" />
+    <link rel="manifest" href="./assets/manifest-y86mzawh.json" />
+    <!-- R5：预加载 OG 图，同时让构建把该文件发到 dist-public/assets/，og:image 的绝对 URL 才能解析（构建不改写 meta content）。 -->
+    <link rel="preload" as="image" href="./assets/og-1200x630-zwq6hn79.jpg" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="魔都世界" />
+    <meta property="og:title" content="魔都世界 · 上海 · 外滩—陆家嘴" />
+    <meta property="og:description" content="在上海外滩与陆家嘴之间自由生活，漫游、驾驶、打工、建设属于你的魔都人生。" />
+    <meta property="og:url" content="https://kuadeng520-tech.github.io/city/" />
+    <!-- 此 og:image 绝对 URL 的文件名哈希为内容哈希；图片改动后须重新构建并更新此 URL（构建脚本不改写 meta content，无法使用稳定文件名）。 -->
+    <meta property="og:image" content="https://kuadeng520-tech.github.io/city/assets/og-1200x630-zwq6hn79.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="魔都世界封面：赛博外滩夜景与东方明珠" />
+    <meta property="og:locale" content="zh_CN" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="魔都世界 · 上海 · 外滩—陆家嘴" />
+    <meta name="twitter:description" content="在上海外滩与陆家嘴之间自由生活，漫游、驾驶、打工、建设属于你的魔都人生。" />
+    <meta name="twitter:image" content="https://kuadeng520-tech.github.io/city/assets/og-1200x630-zwq6hn79.jpg" />
+    <title>魔都世界（上海GTA）</title>
+    <!-- 2026-12-10 R5：只预加载首屏封面一张图；media 与 <picture> 的 source 选择条件一致，竖屏只取 portrait、横屏只取横版。 -->
+    <link rel="preload" as="image" type="image/webp" media="(max-aspect-ratio: 3/4)" href="./assets/start-cover-portrait-8sqvfv24.webp" />
+    <link rel="preload" as="image" type="image/webp" media="(min-aspect-ratio: 3/4)" href="./assets/start-cover-h6bw2c8n.webp" />
     <!-- 首屏加载兜底 (v655, 镜像 client/index.html v351 口径): 纯内联样式与内容,
          不依赖任何 JS/CSS 文件。网慢时 JS 包还没下载完, 先显示深色底 +
          「魔都世界 · 加载中…」, 不再整页白屏; React 挂载后根节点内容被替换,
@@ -41,15 +66,15 @@
       }
     </style>
     <!-- v655 公开版准备：大文件走 jsDelivr CDN（按提交 pin 住），页面留 GitHub Pages。
-         占位 d82907ed69607e7664a252b2da061991ce2bc393 由 build-public.mjs 用 PUBLIC_ASSET_COMMIT
+         占位 b4aac72d70453513d18eb30174199fcec82fbbb3 由 build-public.mjs 用 PUBLIC_ASSET_COMMIT
          环境变量替换（40 位提交 SHA；缺省构建失败，不许静默用 @main——谣言侦探教训：
          @main 版 wasm 回 403）。window.__CITY_ASSET_BASE__ 须在 bundle 之前注入，
          assetManifest 模块初始化时读取；注入值非法时回落到默认 Pages 地址。 -->
     <script>
-      window.__CITY_ASSET_BASE__ = "https://cdn.jsdelivr.net/gh/kuadeng520-tech/city-unbound-assets@d82907ed69607e7664a252b2da061991ce2bc393/assets";
+      window.__CITY_ASSET_BASE__ = "https://cdn.jsdelivr.net/gh/kuadeng520-tech/city-unbound-assets@b4aac72d70453513d18eb30174199fcec82fbbb3/assets";
     </script>
     
-  <link rel="stylesheet" crossorigin href="./assets/game-index-tvdn5zx3.css"><script type="module" crossorigin src="./assets/game-index-zxbdfqdf.js"></script></head>
+  <link rel="stylesheet" crossorigin href="./assets/game-index-y444fq1x.css"><script type="module" crossorigin src="./assets/game-index-ra46w8he.js"></script></head>
   <body>
     <div data-public-game-root="">
       <div class="boot-splash" role="status" aria-label="魔都世界正在加载">
