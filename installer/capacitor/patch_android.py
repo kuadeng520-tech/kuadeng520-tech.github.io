@@ -30,6 +30,14 @@ public class MainActivity extends BridgeActivity {{
             getWindow().setAttributes(lp);
         }}
         hideSystemBars();
+        // 应用标记：UA 追加 ModuWorldApp/android，游戏据此在 app 内隐藏下载按键
+        try {{
+            android.webkit.WebView webView = getBridge().getWebView();
+            String ua = webView.getSettings().getUserAgentString();
+            if (!ua.contains("ModuWorldApp")) {{
+                webView.getSettings().setUserAgentString(ua + " ModuWorldApp/android");
+            }}
+        }} catch (Exception e) {{ /* 标记失败不挡游戏 */ }}
     }}
 
     @Override

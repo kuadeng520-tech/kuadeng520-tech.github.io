@@ -3,7 +3,8 @@
     "appId": "tech.kuadeng520.moduworld",
     "files": [
       "main.js",
-      "offline.html"
+      "offline.html",
+      "preload.js"
     ],
     "linux": {
       "target": [

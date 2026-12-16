@@ -19,11 +19,12 @@ function createWindow() {
     // 最小化/最大化/关闭仍可用（Window Controls Overlay），不占游戏画面顶部白条。
     titleBarStyle: 'hidden',
     titleBarOverlay: { color: '#0a1628', symbolColor: '#aee9ff', height: 36 },
-    webPreferences: { contextIsolation: true, nodeIntegration: false },
+    webPreferences: { contextIsolation: true, nodeIntegration: false, preload: path.join(__dirname, 'preload.js') },
   });
   // 在线时正常校验更新缓存；离线/连不上时保留上次缓存（不清光），
   // 先重试一次走缓存/Service Worker，仍失败才显示离线页（资产缓存不丢）。
   let retried = false;
+  win.webContents.setUserAgent(win.webContents.getUserAgent() + ' ModuWorldApp/electron');
   win.loadURL(GAME_URL);
   win.webContents.on('did-fail-load', (event, errorCode, errorDescription, validatedURL, isMainFrame) => {
     if (!isMainFrame || errorCode === -3) return; // -3 = 已取消，不处理
