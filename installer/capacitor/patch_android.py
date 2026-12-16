@@ -12,12 +12,23 @@ import android.os.Bundle;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
+import android.view.WindowManager;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {{
     @Override
     public void onCreate(Bundle savedInstanceState) {{
         super.onCreate(savedInstanceState);
+        // edge-to-edge 铺满刘海屏，消除左白边
+        if (android.os.Build.VERSION.SDK_INT >= 30) {{
+            getWindow().setDecorFitsSystemWindows(false);
+        }}
+        if (android.os.Build.VERSION.SDK_INT >= 28) {{
+            WindowManager.LayoutParams lp = getWindow().getAttributes();
+            lp.layoutInDisplayCutoutMode =
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            getWindow().setAttributes(lp);
+        }}
         hideSystemBars();
     }}
 

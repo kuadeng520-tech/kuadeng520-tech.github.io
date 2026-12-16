@@ -1,5 +1,5 @@
 // 魔都世界桌面壳：启动加载公开版最新内容（实时更新），壳本身走 electron-updater。
-const { app, BrowserWindow, shell, session } = require('electron');
+const { app, BrowserWindow, shell } = require('electron');
 const path = require('path');
 
 const GAME_URL = 'https://kuadeng520-tech.github.io/city/';
@@ -21,10 +21,18 @@ function createWindow() {
     titleBarOverlay: { color: '#0a1628', symbolColor: '#aee9ff', height: 36 },
     webPreferences: { contextIsolation: true, nodeIntegration: false },
   });
-  // 每次启动拉最新公开版，禁用缓存避免旧版残留
-  win.loadURL(GAME_URL, { extraHeaders: 'Cache-Control: no-cache\n' });
-  win.webContents.on('did-fail-load', () => {
-    win.loadFile(path.join(__dirname, 'offline.html'));
+  // 在线时正常校验更新缓存；离线/连不上时保留上次缓存（不清光），
+  // 先重试一次走缓存/Service Worker，仍失败才显示离线页（资产缓存不丢）。
+  let retried = false;
+  win.loadURL(GAME_URL);
+  win.webContents.on('did-fail-load', (event, errorCode, errorDescription, validatedURL, isMainFrame) => {
+    if (!isMainFrame || errorCode === -3) return; // -3 = 已取消，不处理
+    if (!retried) {
+      retried = true;
+      setTimeout(() => win.loadURL(GAME_URL), 1500);
+    } else {
+      win.loadFile(path.join(__dirname, 'offline.html'));
+    }
   });
   // F11 切换全屏/窗口（Esc 留给游戏设置，不拦截）
   win.webContents.on('before-input-event', (event, input) => {
@@ -39,8 +47,8 @@ function createWindow() {
   });
 }
 
-app.whenReady().then(async () => {
-  try { await session.defaultSession.clearCache(); } catch (e) { /* 清缓存失败不挡游戏 */ }
+app.whenReady().then(() => {
+  // 不清缓存：在线更新、离线兜底，资产缓存保留
   createWindow();
   // 壳自动更新：查 GitHub Releases，下载后重启生效（开发环境跳过）
   if (app.isPackaged) {
