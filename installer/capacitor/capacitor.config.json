@@ -1,1 +1,12 @@
-{"android":{"allowMixedContent":false},"appId":"tech.kuadeng520.modu-world","appName":"魔都世界","server":{"cleartext":false,"url":"https://kuadeng520-tech.github.io/city/"},"webDir":"www"}
+{
+  "android": {
+    "allowMixedContent": false
+  },
+  "appId": "tech.kuadeng520.moduworld",
+  "appName": "魔都世界",
+  "server": {
+    "cleartext": false,
+    "url": "https://kuadeng520-tech.github.io/city/"
+  },
+  "webDir": "www"
+}

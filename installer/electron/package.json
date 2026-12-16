@@ -1,6 +1,6 @@
 {
   "build": {
-    "appId": "tech.kuadeng520.modu-world",
+    "appId": "tech.kuadeng520.moduworld",
     "files": [
       "main.js",
       "offline.html"
@@ -61,5 +61,6 @@
   "author": {
     "name": "kuadeng520-tech",
     "email": "kuadeng520-tech@users.noreply.github.com"
-  }
+  },
+  "homepage": "https://kuadeng520-tech.github.io/city/"
 }
