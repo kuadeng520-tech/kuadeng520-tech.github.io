@@ -1,0 +1,12 @@
+version: 1.1.4
+files:
+  - url: modu-world-x86_64.AppImage
+    sha512: wGfusMA3wEfA1htfhBauU5dIg6Hi7HWZY/atR8zwtEDKrpahYH6h+Y3PGinVAUOO/S5ofTp92dMJFZbnfncj/A==
+    size: 108695926
+    blockMapSize: 115082
+  - url: modu-world-amd64.deb
+    sha512: dRUV3d/OS2l3jVTN0y8qwbUTVvdwrRvg6g29JArPiRY8teFSLTXujB8/nTtKbdQ8hL3mV0zI5h3hN203+S56HA==
+    size: 75599604
+path: modu-world-x86_64.AppImage
+sha512: wGfusMA3wEfA1htfhBauU5dIg6Hi7HWZY/atR8zwtEDKrpahYH6h+Y3PGinVAUOO/S5ofTp92dMJFZbnfncj/A==
+releaseDate: '2026-12-16T09:40:00.657Z'
