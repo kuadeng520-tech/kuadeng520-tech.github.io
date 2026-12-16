@@ -62,16 +62,16 @@ jobs:
       - working-directory: installer/capacitor
         run: |
           sed -i 's/android:launchMode="singleTask"/android:launchMode="singleTask" android:screenOrientation="landscape"/' android/app/src/main/AndroidManifest.xml || true
-          sed -i 's/versionCode 1/versionCode 112/; s/versionName "1.0"/versionName "1.1.2"/' android/app/build.gradle || true
+          sed -i 's/versionCode 1/versionCode 113/; s/versionName "1.0"/versionName "1.1.3"/' android/app/build.gradle || true
           cp -r icons/mipmap-* android/app/src/main/res/ || true
           grep -o 'screenOrientation="landscape"' android/app/src/main/AndroidManifest.xml || echo "landscape sed no match"
       - working-directory: installer/capacitor/android
         run: ./gradlew assembleDebug --no-daemon
-      - run: cp installer/capacitor/android/app/build/outputs/apk/debug/app-debug.apk modu-world-android-1.1.2.apk
+      - run: cp installer/capacitor/android/app/build/outputs/apk/debug/app-debug.apk modu-world-android.apk
       - uses: actions/upload-artifact@v4
         with:
           name: modu-android
-          path: modu-world-android-1.1.2.apk
+          path: modu-world-android.apk
           if-no-files-found: error
   publish:
     needs: [windows, linux, android]
@@ -83,15 +83,15 @@ jobs:
           merge-multiple: true
       - run: |
           ls -la release-assets
-          cd release-assets && sha256sum modu-world-setup-*.exe modu-world-*.AppImage modu-world-*.deb modu-world-android-*.apk > SHA256SUMS.txt && cat SHA256SUMS.txt
+          cd release-assets && sha256sum modu-world-setup.exe modu-world-*.AppImage modu-world-*.deb modu-world-android.apk > SHA256SUMS.txt && cat SHA256SUMS.txt
       - env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG=v1.1.2
-          NOTES="魔都世界 V1.1.2 安装包（Windows / Linux / 安卓）。壳启动加载公开版 https://kuadeng520-tech.github.io/city/ 实时更新，游戏更新不用重装。Windows 未签名，SmartScreen 点更多信息再点仍要运行；安卓 debug 签名，允许未知来源安装；Linux AppImage 加可执行权限运行。"
+          TAG=v1.1.3
+          NOTES="魔都世界 V1.1.3 安装包（Windows / Linux / 安卓，隐藏白色标题栏、深蓝窗口条）。壳启动加载公开版 https://kuadeng520-tech.github.io/city/ 实时更新，游戏更新不用重装。Windows 未签名，SmartScreen 点更多信息再点仍要运行；安卓 debug 签名，允许未知来源安装；Linux AppImage 加可执行权限运行。"
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$TAG" release-assets/* --repo "$GITHUB_REPOSITORY" --clobber
           else
-            gh release create "$TAG" release-assets/* --repo "$GITHUB_REPOSITORY" --title "魔都世界 V1.1.2 安装包" --notes "$NOTES"
+            gh release create "$TAG" release-assets/* --repo "$GITHUB_REPOSITORY" --title "魔都世界 V1.1.3 安装包" --notes "$NOTES"
           fi
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json url,assets --jq '.url, (.assets[] | "\(.name) \(.size)")'

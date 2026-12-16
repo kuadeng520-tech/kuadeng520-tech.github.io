@@ -14,6 +14,10 @@ function createWindow() {
     height: 900,
     autoHideMenuBar: true,
     backgroundColor: '#0a1628',
+    // 隐藏白色系统标题栏：深蓝覆盖条+冰青窗口符号，与游戏深蓝黄昏一致；
+    // 最小化/最大化/关闭仍可用（Window Controls Overlay），不占游戏画面顶部白条。
+    titleBarStyle: 'hidden',
+    titleBarOverlay: { color: '#0a1628', symbolColor: '#aee9ff', height: 36 },
     webPreferences: { contextIsolation: true, nodeIntegration: false },
   });
   // 每次启动拉最新公开版，禁用缓存避免旧版残留
