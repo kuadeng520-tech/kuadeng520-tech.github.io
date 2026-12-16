@@ -9,6 +9,9 @@ pkg = re.search(r"package\s+[\w.]+;", src).group(0)
 f.write_text(f"""{pkg}
 
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.webkit.JavascriptInterface;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
@@ -38,6 +41,31 @@ public class MainActivity extends BridgeActivity {{
                 webView.getSettings().setUserAgentString(ua + " ModuWorldApp/android");
             }}
         }} catch (Exception e) {{ /* 标记失败不挡游戏 */ }}
+        // 真退出桥：window.__MODU_EXIT__() 回桌面并退出任务
+        try {{
+            android.webkit.WebView webView = getBridge().getWebView();
+            webView.addJavascriptInterface(new Object() {{
+                @JavascriptInterface
+                public void exit() {{
+                    runOnUiThread(() -> {{
+                        moveTaskToBack(true);
+                        finishAndRemoveTask();
+                    }});
+                }}
+            }}, "__MODU_EXIT_BRIDGE__");
+            // 远程页加载后注入函数（幂等，轮询补注入防页面刷新丢失）
+            Handler handler = new Handler(Looper.getMainLooper());
+            Runnable inject = new Runnable() {{
+                @Override public void run() {{
+                    try {{
+                        webView.evaluateJavascript(
+                            "window.__MODU_EXIT__=function(){{window.__MODU_EXIT_BRIDGE__.exit();}};", null);
+                    }} catch (Exception e) {{ /* 注入失败下轮重试 */ }}
+                    handler.postDelayed(this, 2000);
+                }}
+            }};
+            handler.postDelayed(inject, 1000);
+        }} catch (Exception e) {{ /* 退出桥失败不挡游戏 */ }}
     }}
 
     @Override

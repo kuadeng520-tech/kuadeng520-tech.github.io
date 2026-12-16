@@ -1,5 +1,5 @@
 // 魔都世界桌面壳：启动加载公开版最新内容（实时更新），壳本身走 electron-updater。
-const { app, BrowserWindow, shell } = require('electron');
+const { app, BrowserWindow, shell, ipcMain } = require('electron');
 const path = require('path');
 
 const GAME_URL = 'https://kuadeng520-tech.github.io/city/';
@@ -68,4 +68,5 @@ app.whenReady().then(() => {
   }
 });
 
+ipcMain.on('modu-exit', () => app.quit());
 app.on('window-all-closed', () => app.quit());
