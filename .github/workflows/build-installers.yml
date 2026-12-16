@@ -64,6 +64,7 @@ jobs:
           sed -i 's/android:launchMode="singleTask"/android:launchMode="singleTask" android:screenOrientation="landscape"/' android/app/src/main/AndroidManifest.xml || true
           sed -i 's/versionCode 1/versionCode 113/; s/versionName "1.0"/versionName "1.1.3"/' android/app/build.gradle || true
           cp -r icons/mipmap-* android/app/src/main/res/ || true
+          python3 patch_android.py
           grep -o 'screenOrientation="landscape"' android/app/src/main/AndroidManifest.xml || echo "landscape sed no match"
       - working-directory: installer/capacitor/android
         run: ./gradlew assembleDebug --no-daemon

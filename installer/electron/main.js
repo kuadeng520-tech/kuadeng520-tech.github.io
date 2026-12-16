@@ -12,6 +12,7 @@ function createWindow() {
   const win = new BrowserWindow({
     width: 1600,
     height: 900,
+    fullscreen: true, // 打开直接全屏，无白条
     autoHideMenuBar: true,
     backgroundColor: '#0a1628',
     // 隐藏白色系统标题栏：深蓝覆盖条+冰青窗口符号，与游戏深蓝黄昏一致；
@@ -24,6 +25,13 @@ function createWindow() {
   win.loadURL(GAME_URL, { extraHeaders: 'Cache-Control: no-cache\n' });
   win.webContents.on('did-fail-load', () => {
     win.loadFile(path.join(__dirname, 'offline.html'));
+  });
+  // F11 切换全屏/窗口（Esc 留给游戏设置，不拦截）
+  win.webContents.on('before-input-event', (event, input) => {
+    if (input.type === 'keyDown' && input.key === 'F11') {
+      win.setFullScreen(!win.isFullScreen());
+      event.preventDefault();
+    }
   });
   win.webContents.setWindowOpenHandler(({ url }) => {
     shell.openExternal(url);
