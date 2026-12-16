@@ -15,7 +15,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           mkdir -p downloads /tmp/assets
-          gh release download v1.1.4 --repo "$GITHUB_REPOSITORY" --dir /tmp/assets \
+          gh release download v1.1.5 --repo "$GITHUB_REPOSITORY" --dir /tmp/assets \
             --pattern 'modu-world-android.apk' \
             --pattern 'modu-world-setup.exe' \
             --pattern 'modu-world-amd64.deb' \
@@ -29,6 +29,6 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add downloads/
           if git diff --cached --quiet; then echo "no change"; else
-            git commit -m "mirror v1.1.4 installers+latest.yml to downloads/ (github.io auto-update, no VPN)"
+            git commit -m "mirror v1.1.5 installers+latest.yml to downloads/ (github.io auto-update, no VPN)"
             git push
           fi
