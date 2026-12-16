@@ -5,8 +5,9 @@ on:
   workflow_dispatch:
   push:
     paths:
-      - 'installer/**'
-      - '.github/workflows/build-installers.yml'
+      - 'installer/electron/**'
+      - 'installer/capacitor/**'
+      - 'installer/README.md'
 permissions:
   contents: write
 jobs:
