@@ -64,7 +64,7 @@ jobs:
       - working-directory: installer/capacitor
         run: |
           sed -i 's/android:launchMode="singleTask"/android:launchMode="singleTask" android:screenOrientation="landscape"/' android/app/src/main/AndroidManifest.xml || true
-          sed -i 's/versionCode 1/versionCode 115/; s/versionName "1.0"/versionName "1.1.5"/' android/app/build.gradle || true
+          sed -i 's/versionCode 1/versionCode 116/; s/versionName "1.0"/versionName "1.1.6"/' android/app/build.gradle || true
           cp -r icons/mipmap-* android/app/src/main/res/ || true
           python3 patch_android.py
           grep -o 'screenOrientation="landscape"' android/app/src/main/AndroidManifest.xml || echo "landscape sed no match"
@@ -90,11 +90,11 @@ jobs:
       - env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG=v1.1.5
-          NOTES="魔都世界 V1.1.5 安装包（Windows / Linux / 安卓，隐藏白色标题栏、深蓝窗口条）。壳启动加载公开版 https://kuadeng520-tech.github.io/city/ 实时更新，游戏更新不用重装。Windows 未签名，SmartScreen 点更多信息再点仍要运行；安卓 debug 签名，允许未知来源安装；Linux AppImage 加可执行权限运行。"
+          TAG=v1.1.6
+          NOTES="魔都世界 V1.1.6 安装包（Windows / Linux / 安卓，隐藏白色标题栏、深蓝窗口条）。壳启动加载公开版 https://kuadeng520-tech.github.io/city/ 实时更新，游戏更新不用重装。Windows 未签名，SmartScreen 点更多信息再点仍要运行；安卓 debug 签名，允许未知来源安装；Linux AppImage 加可执行权限运行。"
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$TAG" release-assets/* --repo "$GITHUB_REPOSITORY" --clobber
           else
-            gh release create "$TAG" release-assets/* --repo "$GITHUB_REPOSITORY" --title "魔都世界 V1.1.5 安装包" --notes "$NOTES"
+            gh release create "$TAG" release-assets/* --repo "$GITHUB_REPOSITORY" --title "魔都世界 V1.1.6 安装包" --notes "$NOTES"
           fi
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json url,assets --jq '.url, (.assets[] | "\(.name) \(.size)")'
