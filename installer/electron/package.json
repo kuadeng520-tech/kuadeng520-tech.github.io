@@ -56,7 +56,7 @@
     "dist:win": "electron-builder --win nsis",
     "start": "electron ."
   },
-  "version": "1.1.7",
+  "version": "1.1.8",
   "author": {
     "name": "kuadeng520-tech",
     "email": "kuadeng520-tech@users.noreply.github.com"
