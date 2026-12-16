@@ -1,12 +1,12 @@
-version: 1.1.5
+version: 1.1.6
 files:
   - url: modu-world-x86_64.AppImage
-    sha512: rCkfdBhxNr5pvmrGR0Z/D51uyH3qXDg7B1A2IcnlL/Jf11y9RuNAvvBpwjM3DJRjVaHiYTh7h58YbkFWAqKtyw==
-    size: 108695925
-    blockMapSize: 115081
+    sha512: n0Ien44lnGs7fdpDjHs0w3ewl15h25Rp6q35NGCwVtKOcyDDNXCQVLmps9Zs3QhBDyyK0/e2EcH8Me77GILZVQ==
+    size: 108695910
+    blockMapSize: 115066
   - url: modu-world-amd64.deb
-    sha512: SrOAaMXqD4OSNqBvSNld80JM2XFR9/RkF8nFB+0TcLLjdbFSmmFT4Ap4b1StIvWWXgxVrZSZb68PIu4LW50NZQ==
-    size: 75604672
+    sha512: l4NVG0IgTAxJ8brQrUB9Ek7dMMajtzF87K8Oxf8xXSNOjvM2A+sx30Hgg4D3f5vanqRW5gspQUAjvVWbTMvnjw==
+    size: 75606296
 path: modu-world-x86_64.AppImage
-sha512: rCkfdBhxNr5pvmrGR0Z/D51uyH3qXDg7B1A2IcnlL/Jf11y9RuNAvvBpwjM3DJRjVaHiYTh7h58YbkFWAqKtyw==
-releaseDate: '2026-12-16T11:44:50.970Z'
+sha512: n0Ien44lnGs7fdpDjHs0w3ewl15h25Rp6q35NGCwVtKOcyDDNXCQVLmps9Zs3QhBDyyK0/e2EcH8Me77GILZVQ==
+releaseDate: '2026-12-16T12:27:11.310Z'
