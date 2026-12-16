@@ -26,10 +26,8 @@
     "productName": "魔都世界",
     "publish": [
       {
-        "provider": "github",
-        "owner": "kuadeng520-tech",
-        "repo": "kuadeng520-tech.github.io",
-        "releaseType": "release"
+        "provider": "generic",
+        "url": "https://kuadeng520-tech.github.io/downloads/"
       }
     ],
     "win": {

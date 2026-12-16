@@ -19,13 +19,16 @@ jobs:
             --pattern 'modu-world-android.apk' \
             --pattern 'modu-world-setup.exe' \
             --pattern 'modu-world-amd64.deb' \
-            --pattern 'SHA256SUMS.txt'
-          cp /tmp/assets/modu-world-android.apk /tmp/assets/modu-world-setup.exe /tmp/assets/modu-world-amd64.deb /tmp/assets/SHA256SUMS.txt downloads/
+            --pattern 'SHA256SUMS.txt' \
+            --pattern 'latest.yml' \
+            --pattern 'latest-linux.yml' \
+            --pattern '*.blockmap'
+          cp /tmp/assets/* downloads/
           ls -la downloads
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add downloads/
           if git diff --cached --quiet; then echo "no change"; else
-            git commit -m "mirror v1.1.3 installers to downloads/ (github.io direct, no VPN)"
+            git commit -m "mirror v1.1.3 installers+latest.yml to downloads/ (github.io auto-update, no VPN)"
             git push
           fi

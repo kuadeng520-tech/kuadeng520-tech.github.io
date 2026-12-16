@@ -51,11 +51,19 @@ function createWindow() {
 app.whenReady().then(() => {
   // 不清缓存：在线更新、离线兜底，资产缓存保留
   createWindow();
-  // 壳自动更新：查 GitHub Releases，下载后重启生效（开发环境跳过）
+  // 壳自动更新：走 github.io 通用更新源（不用 VPN、和开网页一样），
+  // latest.yml/latest-linux.yml 与安装包同在 downloads/ 镜像目录。
+  // 自动检查+自动下载，下载完系统通知提示重启，重启生效；不用手动重下。
+  // 游戏内容更新不在此列：重启拉公开版即最新。
   if (app.isPackaged) {
     try {
       const { autoUpdater } = require('electron-updater');
-      autoUpdater.checkForUpdatesAndNotify();
+      autoUpdater.setFeedURL({ provider: 'generic', url: 'https://kuadeng520-tech.github.io/downloads/' });
+      autoUpdater.autoDownload = true;
+      autoUpdater.autoInstallOnAppQuit = true;
+      const check = () => autoUpdater.checkForUpdatesAndNotify().catch(() => {});
+      check();
+      setInterval(check, 4 * 60 * 60 * 1000); // 每 4 小时再查一次
     } catch (e) { /* 更新失败不挡游戏 */ }
   }
 });

@@ -46,6 +46,7 @@ jobs:
             installer/electron/dist/*.AppImage
             installer/electron/dist/*.deb
             installer/electron/dist/latest-linux.yml
+            installer/electron/dist/*.blockmap
           if-no-files-found: error
   android:
     runs-on: ubuntu-latest
