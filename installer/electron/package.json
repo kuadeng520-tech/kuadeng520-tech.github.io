@@ -1,0 +1,65 @@
+{
+  "build": {
+    "appId": "tech.kuadeng520.modu-world",
+    "files": [
+      "main.js",
+      "offline.html"
+    ],
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "category": "Game",
+      "icon": "build/icon.png",
+      "artifactName": "modu-world-${version}-${arch}.${ext}",
+      "maintainer": "kuadeng520-tech <kuadeng520-tech@users.noreply.github.com>",
+      "synopsis": "魔都世界 上海模拟生活"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "modu-world-setup-${version}.${ext}",
+      "shortcutName": "魔都世界"
+    },
+    "productName": "魔都世界",
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "kuadeng520-tech",
+        "repo": "kuadeng520-tech.github.io",
+        "releaseType": "release"
+      }
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "build/icon.png",
+      "artifactName": "modu-world-setup-${version}.${ext}"
+    },
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    }
+  },
+  "dependencies": {
+    "electron-updater": "^6.0.0"
+  },
+  "description": "魔都世界 上海模拟生活",
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^25.0.0"
+  },
+  "license": "MIT",
+  "main": "main.js",
+  "name": "modu-world-shell",
+  "scripts": {
+    "dist:linux": "electron-builder --linux AppImage deb",
+    "dist:win": "electron-builder --win nsis",
+    "start": "electron ."
+  },
+  "version": "1.1.2",
+  "author": {
+    "name": "kuadeng520-tech",
+    "email": "kuadeng520-tech@users.noreply.github.com"
+  }
+}

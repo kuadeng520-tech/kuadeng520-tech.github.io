@@ -1,0 +1,97 @@
+name: build-installers
+# 魔都世界安装包三端打包：Windows exe / Linux AppImage+deb / 安卓 apk
+# 产物发到本仓 Releases（公开，玩家可直接下载）；壳启动加载公开版实时更新。
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'installer/**'
+      - '.github/workflows/build-installers.yml'
+permissions:
+  contents: write
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - working-directory: installer/electron
+        run: npm install --no-audit --no-fund
+      - working-directory: installer/electron
+        run: npx electron-builder --win nsis --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: modu-windows
+          path: |
+            installer/electron/dist/*.exe
+            installer/electron/dist/*.blockmap
+            installer/electron/dist/latest.yml
+          if-no-files-found: error
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - working-directory: installer/electron
+        run: npm install --no-audit --no-fund
+      - working-directory: installer/electron
+        run: npx electron-builder --linux AppImage deb --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: modu-linux
+          path: |
+            installer/electron/dist/*.AppImage
+            installer/electron/dist/*.deb
+            installer/electron/dist/latest-linux.yml
+          if-no-files-found: error
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - working-directory: installer/capacitor
+        run: |
+          npm install --no-audit --no-fund
+          npx cap add android
+          npx cap sync android
+      - working-directory: installer/capacitor
+        run: |
+          sed -i 's/android:launchMode="singleTask"/android:launchMode="singleTask" android:screenOrientation="landscape"/' android/app/src/main/AndroidManifest.xml || true
+          sed -i 's/versionCode 1/versionCode 112/; s/versionName "1.0"/versionName "1.1.2"/' android/app/build.gradle || true
+          cp -r icons/mipmap-* android/app/src/main/res/ || true
+          grep -o 'screenOrientation="landscape"' android/app/src/main/AndroidManifest.xml || echo "landscape sed no match"
+      - working-directory: installer/capacitor/android
+        run: ./gradlew assembleDebug --no-daemon
+      - run: cp installer/capacitor/android/app/build/outputs/apk/debug/app-debug.apk modu-world-android-1.1.2.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: modu-android
+          path: modu-world-android-1.1.2.apk
+          if-no-files-found: error
+  publish:
+    needs: [windows, linux, android]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+      - run: |
+          ls -la release-assets
+          cd release-assets && sha256sum modu-world-setup-*.exe modu-world-*.AppImage modu-world-*.deb modu-world-android-*.apk > SHA256SUMS.txt && cat SHA256SUMS.txt
+      - env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG=v1.1.2
+          NOTES="魔都世界 V1.1.2 安装包（Windows / Linux / 安卓）。壳启动加载公开版 https://kuadeng520-tech.github.io/city/ 实时更新，游戏更新不用重装。Windows 未签名，SmartScreen 点更多信息再点仍要运行；安卓 debug 签名，允许未知来源安装；Linux AppImage 加可执行权限运行。"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" release-assets/* --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$TAG" release-assets/* --repo "$GITHUB_REPOSITORY" --title "魔都世界 V1.1.2 安装包" --notes "$NOTES"
+          fi
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json url,assets --jq '.url, (.assets[] | "\(.name) \(.size)")'
