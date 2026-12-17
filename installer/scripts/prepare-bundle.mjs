@@ -68,3 +68,26 @@ if (totalBytes < 100 * 1048576) {
   console.error('bundle 小于 100MiB，资产没拉全，构建中止');
   process.exit(1);
 }
+
+// V1.2.2 覆盖校验：基础包12栋（哈希名+原名）、女1三档（哈希名+原名）、
+// 9号三环境件12分片必须在 bundle 清单命中，缺件构建失败不发包。
+const required = [
+  'b30_965004729_step5.glb','b32_1211163028_step5.glb','b30_965004728_step5.glb',
+  'b32_1211163027_step5.glb','b31_1211163026_step5.glb','b17_166125926_step5.glb',
+  'b28_803305610_step5.glb','b17_166125932_step5.glb','b30_965004725_step5.glb',
+  'b4_427786590_step5.glb','b30_965004727_step5.glb','b37_165168434_step5.glb',
+  'hum-prot-female1-20_lod0.glb','hum-prot-female1-20_lod1.glb','hum-prot-female1-20_lod2.glb',
+];
+const requiredPatterns = [
+  /^b30_965004729_step5-[a-z0-9]{8}\.glb$/,/^b4_427786590_step5-[a-z0-9]{8}\.glb$/,
+  /^hum-prot-female1-20_lod1-[a-z0-9]{8}\.glb$/,
+  /^ground_s09\.glb-[a-z0-9]{8}\.part0[1-4]$/,/^quays_bridges_s09\.glb-[a-z0-9]{8}\.part0[1-3]$/,
+  /^huangpu_s09\.glb-[a-z0-9]{8}\.part0[1-5]$/,
+];
+const missing = required.filter((n) => !files[n]);
+const partCount = Object.keys(files).filter((n) => /\.part0[1-5]$/.test(n)).length;
+if (missing.length || partCount < 12 || requiredPatterns.some((re) => !Object.keys(files).some((n) => re.test(n)))) {
+  console.error(`bundle 覆盖校验失败 missing=${missing.join(',')} s09parts=${partCount}`);
+  process.exit(1);
+}
+console.log(`bundle 覆盖校验通过: 12栋原名+女1三档原名在清单, s09分片 ${partCount} 件`);

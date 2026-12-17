@@ -1,6 +1,6 @@
 # 魔都世界安装包套壳（Windows / 安卓 / Linux）
 
-状态：V1.2.1 **全量包**（资源打进壳、首次秒进、更新只下变化），三端打包发布中（安卓首跑遇 Maven 429 限流，重触发）。installer 推到站点仓 `kuadeng520-tech.github.io` 的 `installer/`（只有壳代码，不含游戏源码/密钥；资源构建时从资产仓 pin 拉取，不进 git），Actions 三端打包，产物发本仓 Releases 公开下载，Electron 壳自动更新查同一 Releases（blockmap 差分）。
+状态：V1.2.2 **全量包**（资源打进壳、首次秒进、更新只下变化），三端打包发布中（安卓首跑遇 Maven 429 限流，重触发）。installer 推到站点仓 `kuadeng520-tech.github.io` 的 `installer/`（只有壳代码，不含游戏源码/密钥；资源构建时从资产仓 pin 拉取，不进 git），Actions 三端打包，产物发本仓 Releases 公开下载，Electron 壳自动更新查同一 Releases（blockmap 差分）。
 
 ## 方案结论（GitHub 开源候选核对后）
 
@@ -15,7 +15,7 @@
 
 ## 全量包与更新只下变化（V1.2.0）
 
-资源来源：资产仓 `kuadeng520-tech/city-unbound-assets` pin `a7375e4463ef53f3a446cd869c8f7d7c196e4f86` 的 `assets/`（约 355MB），构建时由 Actions 拉取打进壳，不进 installer git。`scripts/prepare-bundle.mjs` 生成 `bundle-manifest.json`（basename → 相对路径；同名不同内容列 ambiguous 不拦截）。
+资源来源：资产仓 `kuadeng520-tech/city-unbound-assets` pin `35c8b8f9112379335e65b961f0ced9eaf87b7eef` 的 `assets/`（约 355MB），构建时由 Actions 拉取打进壳，不进 installer git。`scripts/prepare-bundle.mjs` 生成 `bundle-manifest.json`（basename → 相对路径；同名不同内容列 ambiguous 不拦截）。
 
 1. **首次秒进**：游戏资源文件名带内容哈希，basename 即内容身份。桌面壳用本地 127.0.0.1 服务 + 请求拦截按 basename 本地直供（`extraResources: bundle/`）；安卓把 bundle 放进 `www/bundle`，`patch_android.py` 包装 WebViewClient 按 basename 从 APK 内直供（API 26+，低版本走网络）。游戏本体仍加载公开版 `https://kuadeng520-tech.github.io/city/` 最新小文件；桌面端另带构建时游戏快照作离线兜底（本地源存档与在线源分开，仅兜底）。
 2. **更新只下变化**：新版换了内容的资产文件名随之变化、不在清单内，走网络只下载变化文件，下完进游戏既有增量缓存；未变化资产继续本地直供。桌面壳本身 electron-updater 走 GitHub Releases + blockmap 差分，只下变化块；安卓游戏内容更新不依赖换 APK，壳/资源包大更新才发新 APK。
