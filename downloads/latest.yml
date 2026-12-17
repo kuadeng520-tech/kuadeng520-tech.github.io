@@ -1,8 +1,8 @@
-version: 1.1.8
+version: 1.1.9
 files:
   - url: modu-world-setup.exe
-    sha512: 8V1B0dm8wOT3lqZYZhVkuug7rj7fZsBDM18yejwj8Af8JzwTXScttFtdUpKfHCNVM3mXG2aJZG5y+K74klXVbw==
-    size: 82219542
+    sha512: 3/JvL9gVCfMjkFOG44hR6MraW8vWI4WDz27UcYJtBaOG29J7mSHeOzEgiE/b3plEB2lNahfO4hvIMIYaet+xqQ==
+    size: 751209140
 path: modu-world-setup.exe
-sha512: 8V1B0dm8wOT3lqZYZhVkuug7rj7fZsBDM18yejwj8Af8JzwTXScttFtdUpKfHCNVM3mXG2aJZG5y+K74klXVbw==
-releaseDate: '2026-12-16T16:46:18.768Z'
+sha512: 3/JvL9gVCfMjkFOG44hR6MraW8vWI4WDz27UcYJtBaOG29J7mSHeOzEgiE/b3plEB2lNahfO4hvIMIYaet+xqQ==
+releaseDate: '2026-12-17T02:00:34.751Z'
