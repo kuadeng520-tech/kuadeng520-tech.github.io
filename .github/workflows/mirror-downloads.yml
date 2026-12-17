@@ -1,5 +1,7 @@
 name: mirror-downloads
-# 把 Releases 安装包镜像到站点 downloads/，玩家走 github.io 直链下载（不用 VPN，和网页一样）
+# 全量包单文件超 Git 100MB 上限，安装包本体不再镜像进站点仓 git，
+# 玩家从 Releases 直链下载；这里只镜像小文件（校验和/更新清单/blockmap）。
+# 桌面壳自动更新已改走 GitHub Releases 差分，不再依赖 downloads/ 镜像。
 on:
   push:
     paths:
@@ -15,10 +17,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           mkdir -p downloads /tmp/assets
-          gh release download v1.1.8 --repo "$GITHUB_REPOSITORY" --dir /tmp/assets \
-            --pattern 'modu-world-android.apk' \
-            --pattern 'modu-world-setup.exe' \
-            --pattern 'modu-world-amd64.deb' \
+          gh release download v1.1.9 --repo "$GITHUB_REPOSITORY" --dir /tmp/assets \
             --pattern 'SHA256SUMS.txt' \
             --pattern 'latest.yml' \
             --pattern 'latest-linux.yml' \
@@ -29,6 +28,6 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add downloads/
           if git diff --cached --quiet; then echo "no change"; else
-            git commit -m "mirror v1.1.8 installers+latest.yml to downloads/ (github.io auto-update, no VPN)"
+            git commit -m "mirror v1.1.9 checksums+update manifests to downloads/ (installers on Releases, full bundle > git 100MB limit)"
             git push
           fi

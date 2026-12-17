@@ -1,0 +1,10 @@
+# 构建时生成，不进 git（资源本体在资产仓，pin 见 build-installers.yml）
+bundle-staging/*
+!bundle-staging/.gitkeep
+electron/game-snapshot/*
+!electron/game-snapshot/.gitkeep
+capacitor/www/bundle/
+capacitor/android/
+electron/dist/
+node_modules/
+_assets-src/
