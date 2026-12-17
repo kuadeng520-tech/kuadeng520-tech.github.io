@@ -111,7 +111,7 @@ jobs:
       - working-directory: installer/capacitor
         run: |
           sed -i 's/android:launchMode="singleTask"/android:launchMode="singleTask" android:screenOrientation="landscape"/' android/app/src/main/AndroidManifest.xml || true
-          sed -i 's/versionCode 1/versionCode 119/; s/versionName "1.0"/versionName "1.1.9"/' android/app/build.gradle || true
+          sed -i 's/versionCode 1/versionCode 120/; s/versionName "1.0"/versionName "1.2.0"/' android/app/build.gradle || true
           cp -r icons/mipmap-* android/app/src/main/res/ || true
           python3 patch_android.py
           grep -o 'screenOrientation="landscape"' android/app/src/main/AndroidManifest.xml || echo "landscape sed no match"
@@ -139,11 +139,11 @@ jobs:
       - env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG=v1.1.9
-          NOTES="魔都世界 V1.1.9 全量安装包（Windows / Linux / 安卓）。游戏资源已打进安装包，首次启动秒进、不用再下几百 MB；之后更新只下变化部分（桌面端自动差分更新，安卓游戏内容实时更新、不用换包）。Windows 未签名，SmartScreen 点更多信息再点仍要运行；安卓 debug 签名，允许未知来源安装；Linux AppImage 加可执行权限运行。"
+          TAG=v1.2.0
+          NOTES="魔都世界 V1.2.0 全量安装包（Windows / Linux / 安卓）。游戏资源已打进安装包，首次启动秒进、不用再下几百 MB；之后更新只下变化部分（桌面端自动差分更新，安卓游戏内容实时更新、不用换包）。Windows 未签名，SmartScreen 点更多信息再点仍要运行；安卓 debug 签名，允许未知来源安装；Linux AppImage 加可执行权限运行。"
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$TAG" release-assets/* --repo "$GITHUB_REPOSITORY" --clobber
           else
-            gh release create "$TAG" release-assets/* --repo "$GITHUB_REPOSITORY" --title "魔都世界 V1.1.9 全量安装包" --notes "$NOTES"
+            gh release create "$TAG" release-assets/* --repo "$GITHUB_REPOSITORY" --title "魔都世界 V1.2.0 全量安装包" --notes "$NOTES"
           fi
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json url,assets --jq '.url, (.assets[] | "\(.name) \(.size)")'

@@ -1,6 +1,6 @@
 # 魔都世界安装包套壳（Windows / 安卓 / Linux）
 
-状态：V1.1.9 **全量包**（资源打进壳、首次秒进、更新只下变化），待推版构建。installer 推到站点仓 `kuadeng520-tech.github.io` 的 `installer/`（只有壳代码，不含游戏源码/密钥；资源构建时从资产仓 pin 拉取，不进 git），Actions 三端打包，产物发本仓 Releases 公开下载，Electron 壳自动更新查同一 Releases（blockmap 差分）。
+状态：V1.2.0 **全量包**（资源打进壳、首次秒进、更新只下变化），待推版构建。installer 推到站点仓 `kuadeng520-tech.github.io` 的 `installer/`（只有壳代码，不含游戏源码/密钥；资源构建时从资产仓 pin 拉取，不进 git），Actions 三端打包，产物发本仓 Releases 公开下载，Electron 壳自动更新查同一 Releases（blockmap 差分）。
 
 ## 方案结论（GitHub 开源候选核对后）
 
@@ -13,7 +13,7 @@
 
 不选 Tauri 做主方案的原因：魔都世界是 Three.js 重 WebGL 游戏，Electron 自带 Chromium 与主人真机浏览器同引擎；Tauri 在 Linux 用 WebKitGTK，WebGL 性能和兼容性不可控。包体积大（Electron 壳约 80–150MB）对一款资产本身数百 MB 的游戏可接受。
 
-## 全量包与更新只下变化（V1.1.9）
+## 全量包与更新只下变化（V1.2.0）
 
 资源来源：资产仓 `kuadeng520-tech/city-unbound-assets` pin `a7375e4463ef53f3a446cd869c8f7d7c196e4f86` 的 `assets/`（约 355MB），构建时由 Actions 拉取打进壳，不进 installer git。`scripts/prepare-bundle.mjs` 生成 `bundle-manifest.json`（basename → 相对路径；同名不同内容列 ambiguous 不拦截）。
 
