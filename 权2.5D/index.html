@@ -73,7 +73,7 @@
   <div id="lobbyInfo">
     <div class="desktopGuide">WASD/右键移动 · 鼠标瞄准 · 左键攻击 · Q/E/R 技能 · T 回城 · B 野外商店</div>
     <div class="mobileGuide">左摇杆移动 · 拖动环视 · 双指缩放</div>
-    <small>权 v2026.12.29-2.5D立体版</small>
+    <small>权 v2026.12.29-2.5D边缘视野版</small>
   </div>
   <div id="lobbyPanel"></div>
 </div>
@@ -1630,16 +1630,9 @@
   function followPlayer() {
     const { scale } = view;
     // 玩家始终屏幕正中间：镜头目标就是玩家脚下锚点，不做地图边缘钳制（边缘背景绘制时钳制+底色填充，不露黑边）
-    const targetX = duel.player.posX, targetY = duel.player.posY;
-    if (view.cameraX === undefined || Math.hypot(targetX - view.cameraX, targetY - view.cameraY) > 700) {
-      view.cameraX = targetX; view.cameraY = targetY; // 开局/复活/传送直接居中，不滑过去
-    } else {
-      // 平滑跟随但跟得紧：移动时滞后只有几像素，停下立刻回正中间
-      view.cameraX += (targetX - view.cameraX) * .45;
-      view.cameraY += (targetY - view.cameraY) * .45;
-      if (Math.abs(targetX - view.cameraX) < .05) view.cameraX = targetX;
-      if (Math.abs(targetY - view.cameraY) < .05) view.cameraY = targetY;
-    }
+    // 硬居中：镜头就是玩家脚下锚点，每帧直接对齐，不平滑滞后、不做地图边缘钳制
+    // 到地图边上人也在正中间，边缘外由延伸丛林背景填充（见 render/drawCombat），视野不漂移
+    view.cameraX = duel.player.posX; view.cameraY = duel.player.posY;
     view.centerX = width / 2 - view.cameraX * scale;
     view.centerY = height / 2 - view.cameraY * scale * SQUASH; // 纵轴压缩必须乘SQUASH，否则人偏到屏幕上/下边
   }
@@ -4222,6 +4215,18 @@
       label(ctx, '宝箱', 0, -40, 16, '#ffd76a');
       ctx.restore();
     }
+    // 延伸丛林地面：镜头附近（含地图界外）确定性草地斑块，走到边上地面不断层、视野不走
+    for (let gx = Math.floor((view.cameraX - 1500) / 190); gx <= Math.ceil((view.cameraX + 1500) / 190); gx++)
+      for (let gy = Math.floor((view.cameraY - 1500) / 190); gy <= Math.ceil((view.cameraY + 1500) / 190); gy++) {
+        const px = gx * 190 + (hash2(gx, gy + 7) - .5) * 90, py = gy * 190 + (hash2(gx + 7, gy) - .5) * 90;
+        const outside = Math.abs(px) > MAP.width / 2 || Math.abs(py) > MAP.height / 2;
+        oval(ctx, px, py, 60 + hash2(gx, gy) * 70, 26 + hash2(gy, gx) * 30,
+          outside ? (hash2(gx + 3, gy) < .5 ? '#14362688' : '#1a453088') : (hash2(gx + 3, gy) < .5 ? '#1e523c55' : '#265c3a44'), hash2(gx, gy + 3) * 3);
+      }
+    // 地图边界树篱：界线看得清，界外是延伸丛林不是黑边
+    ctx.strokeStyle = '#0a2a1c'; ctx.lineWidth = 46; ctx.strokeRect(-MAP.width/2, -MAP.height/2, MAP.width, MAP.height);
+    ctx.strokeStyle = '#2e7d4f'; ctx.lineWidth = 10; ctx.setLineDash([38, 26]);
+    ctx.strokeRect(-MAP.width/2, -MAP.height/2, MAP.width, MAP.height); ctx.setLineDash([]);
     // 等距菱形地砖（斜45度纵深感），只画镜头附近
     ctx.strokeStyle = '#ffffff10'; ctx.lineWidth = 2;
     const tile = 260, gx0 = Math.floor((view.cameraX - 1400) / tile), gx1 = Math.ceil((view.cameraX + 1400) / tile);
@@ -4249,7 +4254,7 @@
         const seed = gx * 131 + gy * 17;
         if (hash2(gx, gy) < .42) continue;
         const tx = gx * step + (hash2(gx, gy + 50) - .5) * 220, ty = gy * step + (hash2(gx + 50, gy) - .5) * 220;
-        if (Math.abs(tx) > 2520 || Math.abs(ty) > 1720) continue;
+        // 树木延伸到地图界外：走到边上外面还是丛林，视野不断层（界内营地/商店/基地/兵线仍避让）
         if (MAP.camps.some(c => Math.hypot(tx - c.posX, ty - c.posY) < 330)) continue;
         if (MAP.shops.some(c => Math.hypot(tx - c.posX, ty - c.posY) < 300)) continue;
         if (MAP.bases.some(c => Math.hypot(tx - c.posX, ty - c.posY) < 420)) continue;
@@ -4377,9 +4382,12 @@
       poly(ctx,[0,0,span,-half,span,half],'#bffff128','#c8fff0a1',1);
       ctx.restore();ctx.restore();
     }else{
-      const rectWidth=width/view.scale/MAP.width*mapWidth,rectHeight=height/view.scale/MAP.height*mapHeight;
+      const rectWidth=width/view.scale/MAP.width*mapWidth,rectHeight=height/(view.scale*SQUASH)/MAP.height*mapHeight;
       ctx.strokeStyle='#eee9ca99';ctx.lineWidth=1.4;
-      ctx.strokeRect(113+view.cameraX/MAP.width*mapWidth-rectWidth/2,80+view.cameraY/MAP.height*mapHeight-rectHeight/2,rectWidth,rectHeight);
+      // 视野框跟玩家走，但钳制在小地图框内：到地图边上视野框贴边不走出去
+      const vx=clamp(113+view.cameraX/MAP.width*mapWidth-rectWidth/2,1,mapWidth-rectWidth-1);
+      const vy=clamp(80+view.cameraY/MAP.height*mapHeight-rectHeight/2,1,mapHeight-rectHeight-1);
+      ctx.strokeRect(vx,vy,rectWidth,rectHeight);
     }
     for(const chest of duel.chests){const [across,down]=project(chest);diamond(ctx,across,down,6,'#ffd76a','#6e4520',1);}
     for(const m of duel.minions)if(m.health){const [across,down]=project(m);
@@ -6239,8 +6247,10 @@
     if (state===State.START||state===State.PICK) screen.drawImage(scenery, offsetX, offsetY);
     else if (jungle) screen.clearRect(0,0,canvas.width,canvas.height);
     else {
-      // 地图边缘：背景源矩形钳制在地图内，超出部分填丛林底色，玩家仍居中不偏、不露黑边
-      screen.fillStyle = '#183d2e';
+      // 地图边缘：镜头不钳制、玩家居中；边缘外填延伸丛林底色渐变（树木地砖在 drawCombat 延伸到界外），不露黑边不断层
+      const edgeGrad = screen.createRadialGradient(canvas.width/2, canvas.height/2, Math.min(canvas.width,canvas.height)*.3, canvas.width/2, canvas.height/2, Math.max(canvas.width,canvas.height)*.75);
+      edgeGrad.addColorStop(0, '#1d4a36'); edgeGrad.addColorStop(.6, '#183d2e'); edgeGrad.addColorStop(1, '#0f2c20');
+      screen.fillStyle = edgeGrad;
       screen.fillRect(0, 0, canvas.width, canvas.height);
       const srcW = width / view.scale, srcH = height / (view.scale * SQUASH);
       const srcX = MAP.width / 2 + view.cameraX - srcW / 2, srcY = MAP.height / 2 + view.cameraY - srcH / 2;
