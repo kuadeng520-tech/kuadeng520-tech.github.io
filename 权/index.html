@@ -73,7 +73,7 @@
   <div id="lobbyInfo">
     <div class="desktopGuide">WASD 移动 · 鼠标转视角 · 左键攻击 · Q/E/R 技能 · T 回城 · B 野外商店</div>
     <div class="mobileGuide">左摇杆移动 · 拖动环视 · 双指缩放</div>
-    <small>权 v2026.12.29-技能血条版</small>
+    <small>权 v2026.12.29-弹框输入联机版</small>
   </div>
   <div id="lobbyPanel"></div>
 </div>
@@ -1658,7 +1658,8 @@
     spawnAt(duel.player, playerTeam, 0);
     if (gameMode === 'solo') { duel.player.team = 0; duel.player.posX = 0; duel.player.posY = 1250; duel.player.facing = -Math.PI / 2; }
     const allyClasses = [0, 4, 2, 3, 1].filter(b => b !== Math.floor(chosenHero / 4));
-    for (let index = 0; index < (gameMode === 'team' ? teamSize - 1 : 0); index++) {
+    const onlineTeam = gameMode === 'team' && lan.mode !== 'single'; // 团队联机全真人，不加AI队友也不补敌方AI
+    for (let index = 0; index < (gameMode === 'team' && !onlineTeam ? teamSize - 1 : 0); index++) {
       const ally = fighter(['warrior', 'swift', 'brute', 'hunter'][index % 4]);
       Object.assign(ally, { rival: true, ally: true, index, talents: 0, destination: index * 2 });
       prepareHero(ally, pickUnused(allyClasses[index % allyClasses.length]));
@@ -1666,7 +1667,7 @@
       spawnAt(ally, playerTeam, index + 1);
       duel.allies.push(ally);
     }
-    const rivalCount = gameMode === 'solo' ? 4 : Math.max(0, teamSize - (lan.mode !== 'single' && lan.status === 'connected' ? 1 : 0));
+    const rivalCount = gameMode === 'solo' ? 4 : onlineTeam ? 0 : teamSize;
     for (let index = 0; index < rivalCount; index++) {
       const rival = fighter(['warrior', 'swift', 'brute', 'hunter'][index % 4]); // 第5名AI不能落到默认player类型
       Object.assign(rival, { rival: true, index: index + 4, talents: 0, destination: index * 2 + 1 });
@@ -1700,7 +1701,11 @@
     for (const camp of duel.camps) spawnCamp(camp);
     fitCombatView();
     sound('horn');
-    notify(gameMode === 'team' ? `${teamSize}v${teamSize} 开局！左下我队右上敌队 · 刷野发育推塔拆基地或团队击杀 15 获胜` : '个人竞技！刷野发育，击杀 5 名英雄或击杀兽王获胜');
+    notify(gameMode === 'team'
+      ? (onlineTeam
+        ? `真人对局开局！一队 ${lan.players.filter(pl => teamOf(pl) === 0).length} 人对二队 ${lan.players.filter(pl => teamOf(pl) === 1).length} 人，不加AI · 刷野发育推塔拆基地或团队击杀 15 获胜`
+        : `${teamSize}v${teamSize} 开局！左下我队右上敌队 · 刷野发育推塔拆基地或团队击杀 15 获胜`)
+      : '个人竞技！刷野发育，击杀 5 名英雄或击杀兽王获胜');
     lanStartGame();
   }
 
@@ -6239,7 +6244,7 @@
       .map(pl => `玩家${pl.id}${pl.id === lan.id ? '（你）' : ''}${pl.role === 'host' ? ' · 房主' : ''}`).join('、') || '暂无';
     const slots = t => { const list = lan.players.filter(pl => teamOf(pl) === t);
       return Array.from({length:5},(_,i)=>list[i]?`玩家${list[i].id}${list[i].id===lan.id?'（你）':''}${list[i].role==='host'?'·房主':''}`:'空位').join(' · '); };
-    return `<div class="small" style="font-size:14px">一队（${lan.players.filter(pl=>teamOf(pl)===0).length}/5）：<span class="players">${slots(0)}</span><br>二队（${lan.players.filter(pl=>teamOf(pl)===1).length}/5）：<span class="players">${slots(1)}</span><br>房间 ${lan.players.length}/10 人，真人不够 AI 补位</div>`;
+    return `<div class="small" style="font-size:14px">一队（${lan.players.filter(pl=>teamOf(pl)===0).length}/5）：<span class="players">${slots(0)}</span><br>二队（${lan.players.filter(pl=>teamOf(pl)===1).length}/5）：<span class="players">${slots(1)}</span><br>房间 ${lan.players.length}/10 人，真人几人打几人、不加AI，双方至少各1人开局</div>`;
   }
   function bothTeamsReady() {
     return lan.players.some(pl => teamOf(pl) === 0) && lan.players.some(pl => teamOf(pl) === 1);
@@ -6891,8 +6896,10 @@
     resetInput();buildButtons();dirty=true;
   }
 
+  let resumeGraceUntil = 0, intentionalUnlock = false, lastBlurAt = 0;
   function act(action) {
     if(action==='quality')return; // 画质锁定均衡，不能切换
+    // 宽限只挡自动触发（锁定丢失误判），主动 Esc/P/暂停按钮随时能暂停
     if(action.startsWith('cross')) {
       if(action==='crossOn') crosshair.on = !crosshair.on;
       if(action==='crossStyle') crosshair.style = (crosshair.style + 1) % CROSS_STYLES.length;
@@ -6929,7 +6936,7 @@ if(action.startsWith('page:') && state===State.PICK){return;} // 一面20个不�
     if (action==='site') return distanceTo(duel.player,MAP.altar)<=165?invokeAltar():openBooks(true);
     if (action.startsWith('slot:')) return upgradeSlot(Number(action.slice(5)));
     if (state===State.BOOKS){
-      if(action==='close'){state=State.PLAY;resetInput();buildButtons();lastFrame=0;dirty=true;lockPointer();return;}
+      if(action==='close'){state=State.PLAY;resetInput();buildButtons();lastFrame=0;dirty=true;resumeGraceUntil=Date.now()+2000;lockPointer(true);return;}
       if(action.startsWith('tab:')){duel.shopTab=action.slice(4);buildButtons();dirty=true;return;}
       if(action.startsWith('gear:'))return buyGear(duel.player,ITEMS[Number(action.slice(5))].id);
       if(action.startsWith('book:')){
@@ -6990,7 +6997,7 @@ if(action.startsWith('page:') && state===State.PICK){return;} // 一面20个不�
     lastFrame = 0;
     accumulator = 0;
     dirty = true;
-    if (action === 'start' || action === 'resume') lockPointer();
+    if (action === 'start' || action === 'resume') { resumeGraceUntil = Date.now() + 2000; try { canvas.focus({ preventScroll: true }); } catch { canvas.focus(); } lockPointer(true); }
   }
 
   function updateHover(button) {
@@ -7031,23 +7038,42 @@ if(action.startsWith('page:') && state===State.PICK){return;} // 一面20个不�
   }
 
 
-  let pointerLocked = false;
-  function lockPointer() {
+  let pointerLocked = false, lockRetryTimer = 0, lockFailNotifiedAt = 0;
+  function lockPointer(fromResume = false) {
     if (state !== State.PLAY || !jungle || lastPointerType === 'touch' || pointerLocked) return;
+    const fail = () => {
+      // 锁定失败（多半是 Esc 后浏览器约1.25秒冷却）绝不弹暂停框；稍后自动重试一次，再不行就等玩家点画面
+      if (state !== State.PLAY) return;
+      if (fromResume && !lockRetryTimer) {
+        lockRetryTimer = setTimeout(() => { lockRetryTimer = 0; if (state === State.PLAY && !pointerLocked) lockPointer(false); }, 1350);
+      } else if (Date.now() - lockFailNotifiedAt > 4000) {
+        lockFailNotifiedAt = Date.now();
+        notify('点一下画面锁定鼠标转视角，左键攻击');
+      }
+    };
     try {
       const req = canvas.requestPointerLock?.({ unadjustedMovement: true });
-      if (req?.catch) req.catch(() => { try { canvas.requestPointerLock?.(); } catch {} });
-      else if (!req && !document.pointerLockElement) canvas.requestPointerLock?.();
-    } catch { try { canvas.requestPointerLock?.(); } catch {} }
+      if (req?.catch) req.catch(() => { try { const r2 = canvas.requestPointerLock?.(); if (r2?.catch) r2.catch(fail); } catch { fail(); } });
+      else if (!req && !document.pointerLockElement) { const r3 = canvas.requestPointerLock?.(); if (r3?.catch) r3.catch(fail); }
+    } catch { fail(); }
   }
-  document.addEventListener('pointerlockerror', () => { if (state === State.PLAY && duel) notify('点一下画面锁定鼠标转视角，左键攻击'); });
+  document.addEventListener('pointerlockerror', () => { /* 锁定失败不弹框、不暂停，玩家点画面即可重锁 */ });
   function unlockPointer() {
+    intentionalUnlock = true;
     if (document.pointerLockElement === canvas) document.exitPointerLock?.();
+    setTimeout(() => { intentionalUnlock = false; }, 350);
   }
   document.addEventListener('pointerlockchange', () => {
+    const wasLocked = pointerLocked;
     pointerLocked = document.pointerLockElement === canvas;
     canvas.style.cursor = pointerLocked ? 'none' : '';
     dirty = true;
+    // 只有玩家主动按 Esc 退出锁定才暂停：商店/结算/暂停主动解锁、切窗口失焦、刚点返回的宽限期内，一律不弹
+    if (wasLocked && !pointerLocked && state === State.PLAY && duel && !duel.finish
+        && !intentionalUnlock && Date.now() >= resumeGraceUntil && Date.now() - lastBlurAt > 600
+        && document.hasFocus() && !document.hidden) {
+      act('pause');
+    }
   });
   document.addEventListener('mousemove', event => {
     if (!pointerLocked || state !== State.PLAY || !jungle) return;
@@ -7133,15 +7159,16 @@ if(action.startsWith('page:') && state===State.PICK){return;} // 一面20个不�
       return;
     }
     if (!event.isPrimary || (event.button !== 0 && event.button !== 2)) return;
-    const button = hitTest(event);
+    // 鼠标已锁定时坐标冻结在锁定点（多半是确认出战按钮位置），不能拿去命中HUD按钮吞攻击：锁定下左键必普攻、右键必重击
+    const button = (state === State.PLAY && pointerLocked) ? null : hitTest(event);
     focus = '';
     if (state === State.PLAY && !button) {
       if (jungle && event.pointerType === 'mouse') {
         event.preventDefault();
-        // 首次点击：锁定鼠标和出招一起做，不再只锁定不攻击；稍有移动也不吞招
-        if (!pointerLocked) lockPointer();
+        // 首次点击：先出招再锁定，锁定成功失败都不吞攻击；不用先按Esc或切窗口
         input.mouseHeld = event.button === 0 ? 'light' : 'heavy';
         queueAction(input.mouseHeld);
+        if (!pointerLocked) lockPointer();
         if (!pointerLocked) captureOrbit(event); // 锁定失败时拖拽仍可转视角
         return;
       }
@@ -7263,8 +7290,11 @@ if(action.startsWith('page:') && state===State.PICK){return;} // 一面20个不�
   });
 
   function suspend() {
-    if (state === State.PLAY) act('pause');
+    // 失焦/切后台不自动弹暂停框（这是弹框死循环主因），只清输入停表，回来继续打
+    lastBlurAt = Date.now();
     pressed = '';
+    input.mouseHeld = null;
+    keys.clear();
     lastFrame = 0;
     accumulator = 0;
     dirty = true;
@@ -7362,11 +7392,12 @@ if(action.startsWith('page:') && state===State.PICK){return;} // 一面20个不�
       lastFrame=now;
       accumulator=0;
       dirty=true;
-      if(++frameErrors===3 && state===State.PLAY) act('pause');
+      ++frameErrors; // 绘制报错只记录不弹暂停框，避免自动弹框
     }
   }
 
   canvas.setAttribute('aria-label', descriptions[state]);
+  try { canvas.focus({ preventScroll: true }); } catch {}
   window.__jungleTest = { get duel(){return duel;}, get state(){return state;}, get lan(){return lan;},
     get chosenHero(){return chosenHero;}, get pickEndsAt(){return pickEndsAt;}, get crosshair(){return crosshair;}, skillName, heroDamageScale, get heroPage(){return heroPage;}, get pointerLocked(){return pointerLocked;},
     get quality(){return quality;}, get dynRes(){return dynRes;}, get gameMode(){return gameMode;}, setElapsedTicks(v){elapsedTicks=v;}, get elapsedTicks(){return elapsedTicks;}, get teamSize(){return teamSize;}, LEVEL_CAP, earnExperience, respawnSeconds, castSkill, startRecall, buyRandomBook, resetBuild, inBush, visibleToPlayer, spawnTimedBoss, startFinalPhase, updateBossSchedule, HEROES, act, castActive, pickHero, takenHeroes, allHeroes, MAP, ITEMS, spawnWave, buyGear,
