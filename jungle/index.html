@@ -73,7 +73,7 @@
   <div id="lobbyInfo">
     <div class="desktopGuide">WASD 移动 · 鼠标转视角 · 左键攻击 · Q/E/R 技能 · T 回城 · B 野外商店</div>
     <div class="mobileGuide">左摇杆移动 · 拖动环视 · 双指缩放</div>
-    <small>权 v2026.12.29-弹框输入联机版</small>
+    <small>权 v2026.12.29-新手教学版</small>
   </div>
   <div id="lobbyPanel"></div>
 </div>
@@ -146,6 +146,58 @@
   const CROSS_COLORS = ['#5cffa8', '#ffd76a', '#ff5c5c', '#5cd8ff', '#ffffff'];
   const CROSS_SIZES = [11, 16, 23];
   function saveCrosshair(){ try { localStorage.setItem('quan-crosshair', JSON.stringify(crosshair)); } catch {} dirty = true; }
+  // ===== 新手教学：开始界面「怎么玩」+ 首次进游戏分步引导 + 左下操作小抄 =====
+  let howtoOpen = false;
+  let cheatOn = true;
+  try { cheatOn = localStorage.getItem('quan-cheatsheet') !== '0'; } catch {}
+  function saveCheat(){ try { localStorage.setItem('quan-cheatsheet', cheatOn ? '1' : '0'); } catch {} dirty = true; }
+  const TUTORIAL_STEPS = [
+    ['第 1 步 · 锁定鼠标', '点一下画面，鼠标会隐藏。移动鼠标转视角，准星对准要打的东西。按 Esc 释放鼠标。'],
+    ['第 2 步 · 走路', '按 W A S D 走几步。先去野区打野怪发育，别一上来就打人。'],
+    ['第 3 步 · 打野怪', '准星对准野怪，按左键打它。右键是重击，空格是闪避翻滚（只有闪避扣体力）。'],
+    ['第 4 步 · 放技能', '按 Q 放技能。E 技能 3 级解锁，R 大招 5 级解锁，图标在屏幕下方。'],
+    ['第 5 步 · 升级捡技能书', '继续打野怪升到 2 级。野怪会掉技能书，走过去就能拾取变强。'],
+    ['第 6 步 · 野外商店买装备', '去小地图标「商」的野外商店，靠近后按 B，买装备和技能书。基地只能回血，不能买东西。'],
+    ['第 7 步 · 4 分钟大 Boss', '开局 4 分钟，地图中央刷大 Boss。发育好了再去打，打赢全队得金币经验和传说技能书。'],
+    ['第 8 步 · 15 分钟决战', '15 分钟全员进中央竞技场决战，不能复活。团灭对方，或打赢终极 Boss，就胜利！']
+  ];
+  const tutorial = { active: false, step: 0, baseX: 0, baseY: 0, baseLevel: 1,
+    hitMonster: false, castQ: false, openedShop: false, seenTicks: 0 };
+  function tutorialFinished(){ try { return localStorage.getItem('quan-tutorial-done') === '1'; } catch { return false; } }
+  function endTutorial(message){
+    tutorial.active = false;
+    try { localStorage.setItem('quan-tutorial-done', '1'); } catch {}
+    if (message && duel) notify(message);
+    buildButtons(); dirty = true;
+  }
+  function startTutorial(){
+    if (tutorialFinished() || !duel) { tutorial.active = false; return; }
+    Object.assign(tutorial, { active: true, step: 0, baseX: duel.player.posX, baseY: duel.player.posY,
+      baseLevel: duel.player.level, hitMonster: false, castQ: false, openedShop: false, seenTicks: 0 });
+  }
+  function advanceTutorial(){
+    if (!tutorial.active) return;
+    tutorial.step++; tutorial.seenTicks = 0;
+    if (duel) { tutorial.baseX = duel.player.posX; tutorial.baseY = duel.player.posY; tutorial.baseLevel = duel.player.level; }
+    if (tutorial.step >= TUTORIAL_STEPS.length)
+      endTutorial('教学完成！先刷野发育，4 分钟抢 Boss，15 分钟决战。祝你赢！');
+    else { buildButtons(); dirty = true; }
+  }
+  function skipTutorial(){ if (tutorial.active) endTutorial('已跳过教学。操作小抄在左下角，按 L 开关。'); }
+  function updateTutorial(){
+    if (!tutorial.active || !duel || duel.finish) return;
+    const player = duel.player;
+    tutorial.seenTicks++;
+    const done =
+      tutorial.step === 0 ? (pointerLocked || touchMode) :
+      tutorial.step === 1 ? Math.hypot(player.posX - tutorial.baseX, player.posY - tutorial.baseY) > 180 :
+      tutorial.step === 2 ? tutorial.hitMonster :
+      tutorial.step === 3 ? tutorial.castQ :
+      tutorial.step === 4 ? player.level > tutorial.baseLevel || player.level >= 2 :
+      tutorial.step === 5 ? tutorial.openedShop :
+      tutorial.seenTicks > 60 * 15; // Boss/决战是说明步，看 15 秒自动下一步，也可按回车
+    if (done) advanceTutorial();
+  }
   const LEVEL_CAP = 30;
 // 五职业各4名共20名: [名,职业,定位,三围,成长,生命,攻速,移速,主色,暗色,射程,被动[名,述,kind,val],主动[名,冷却秒,述,kind,参数],外观[身高,体宽,发型,肤色,武器,披风,肩甲,发色]]
   const HERO_RAW = [
@@ -1362,7 +1414,8 @@
     inscription(ctx, state === State.PICK ? '选择英雄' : '选择玩法', 321, 24, 5, gold);
     if (state === State.PICK) {
       const hero=HEROES[chosenHero];
-      label(ctx, '一屏 20 名英雄 · 选中点确认锁定（确认后不能换英雄，可取消准备）· 全确认直接开，超时自动开', 0, tall ? 372 : 352, 20, gold, 800);
+      label(ctx, '选一个职业英雄：坦克能扛 · 战士均衡 · 射手远程 · 法师爆发 · 辅助治疗', 0, tall ? 372 : 352, 21, gold, 900);
+      label(ctx, '点卡片选中，再点下面「确认出战」· 确认后不能换英雄，可取消准备 · 全确认直接开，超时自动开', 0, tall ? 404 : 382, 18, '#d8e4d3', 700);
       label(ctx, `已选 ${hero.name} · ${hero.cls} · ${hero.tag} · 被动 ${hero.passive.name} · Q ${skillName(hero,'Q')} · E ${skillName(hero,'E')} · R ${hero.active.name}${pickReady?' · 已确认，等待全员确认':pickLocked?' · 已锁定，可取消准备后重新确认':''}`, 0, tall ? 1392 : 918, tall ? 21 : 21, '#ffdc92',700,'center',fontFamily,1400);
     } else {
       label(ctx, '打怪升级爆技能书 · 满级 30 级 · 发育成型再 PK 推塔', 0, tall ? 1392 : 918, tall ? 23 : 24, '#ffdc92');
@@ -1706,6 +1759,7 @@
         ? `真人对局开局！一队 ${lan.players.filter(pl => teamOf(pl) === 0).length} 人对二队 ${lan.players.filter(pl => teamOf(pl) === 1).length} 人，不加AI · 刷野发育推塔拆基地或团队击杀 15 获胜`
         : `${teamSize}v${teamSize} 开局！左下我队右上敌队 · 刷野发育推塔拆基地或团队击杀 15 获胜`)
       : '个人竞技！刷野发育，击杀 5 名英雄或击杀兽王获胜');
+    startTutorial();
     lanStartGame();
   }
 
@@ -1885,6 +1939,7 @@
     if (target.hero?.passive.kind === 'reduce') amount = Math.max(1, Math.round(amount * (1 - target.hero.passive.val / 100)));
     if (target.shieldHp > 0) { const absorbed = Math.min(target.shieldHp, amount); target.shieldHp -= absorbed; amount -= absorbed; if (amount <= 0) return; }
     target.health = Math.max(0, target.health - amount);
+    if (source?.human && duel.enemies.includes(target)) tutorial.hitMonster = true;
     target.flash = 3;
     floatText(target, `−${amount}`, color, 18, 28, 29);
     if (!target.health) defeat(target, source);
@@ -2469,6 +2524,7 @@
     const cdKey = slot === 'Q' ? 'cdQ' : 'cdE';
     if (actor[cdKey] > 0) { if (actor.human) notify(`${slot} 技能冷却中，还剩 ${Math.ceil(actor[cdKey] / 60)} 秒`); return false; }
     actor[cdKey] = slot === 'Q' ? 360 : 720;
+    if (actor.human && slot === 'Q') tutorial.castQ = true;
     actor.exposed = 180;
     const angle = target && target.health ? directionTo(actor, target) : actor.facing;
     actor.facing = angle;
@@ -2981,6 +3037,7 @@
     }
     actor.counter = 0;
     const dealt = Math.min(damage, target.health);
+    if (actor.human && duel.enemies.includes(target)) tutorial.hitMonster = true;
     const audible = actor.human || target.human;
     target.lastHurt = duel.ticks;
     if (target.recall) { target.recall = 0; if (target.human) notify('回城被打断！'); }
@@ -4445,6 +4502,60 @@
     ctx.restore();
   }
 
+  function drawHowto(ctx) {
+    const scale = Math.min(width / 980, height / 860, 1.25);
+    ctx.fillStyle = '#000f0cd9'; ctx.fillRect(0, 0, width, height);
+    local(ctx, width / 2, height / 2, scale);
+    bevel(ctx, -460, -392, 920, 784, 26, '#06231bf5', gold, 2.5);
+    label(ctx, '怎么玩（大白话）', 0, -338, 46, '#ffe9a8', 900);
+    label(ctx, '目标：先打野怪发育升级，变强了再打人、推塔。', 0, -282, 25, ivory, 800);
+    label(ctx, '团队竞技：拆掉对方基地，或团队击杀 15 人，就赢。', 0, -244, 23, '#cce5d5', 700);
+    label(ctx, '个人竞技：击杀 5 名英雄，或打赢兽王，就赢。', 0, -208, 23, '#cce5d5', 700);
+    const lines = [
+      ['1. 选角色', '点「开始游戏」→ 点一个职业英雄卡片 → 点「确认出战」。'],
+      ['2. 锁定鼠标', '进游戏点一下画面，鼠标隐藏，移动鼠标转视角，准星对准敌人。'],
+      ['3. 走路打怪', 'W A S D 走路 · 左键普攻 · 右键重击 · 空格闪避（只有闪避扣体力）。'],
+      ['4. 放技能', 'Q 技能 1 级就能放 · E 3 级解锁 · R 大招 5 级解锁。'],
+      ['5. 发育买装备', '打野怪升级、捡技能书。去野外商店（小地图「商」）靠近按 B 买装备。'],
+      ['6. 回血回城', 'T 回城，基地泉水回血。队友蓝色血条，其他全是红色血条。'],
+      ['7. Boss 决战', '4 分钟中央大 Boss，15 分钟终极决战不能复活，团灭对方或杀 Boss 胜。'],
+      ['联机', '联机开房给朋友房间码，朋友点「加入房间」输码进来。联机全真人，不加 AI。']
+    ];
+    lines.forEach(([head, text], i) => {
+      const y = -148 + i * 62;
+      label(ctx, head, -428, y, 23, gold, 900, 'left');
+      label(ctx, text, -272, y, 22, ivory, 600, 'left', fontFamily, 700);
+    });
+    label(ctx, '记不住没关系：游戏左下角有操作小抄，按 L 开关。第一次进游戏还有一步步引导。', 0, 372, 20, '#8df8ce', 700);
+    ctx.restore();
+  }
+  function drawTutorialCard(ctx) {
+    if (!tutorial.active || state !== State.PLAY) return;
+    const scale = hudScale(), step = TUTORIAL_STEPS[tutorial.step];
+    if (!step) return;
+    local(ctx, width / 2 + 30 * scale, height - 208 * scale, scale);
+    bevel(ctx, -350, -52, 700, 104, 16, '#041c18f2', gold, 2.2);
+    label(ctx, `新手引导 ${tutorial.step + 1}/${TUTORIAL_STEPS.length} · ${step[0]}`, -330, -28, 21, '#ffe9a8', 900, 'left');
+    label(ctx, step[1], -330, 8, 19, ivory, 700, 'left', fontFamily, 560);
+    label(ctx, tutorial.step >= 6 ? '按回车下一步 · 按 G 跳过教学' : '做完这步自动下一步 · 按 G 跳过教学', -330, 36, 15, '#8df8ce', 700, 'left');
+    ctx.restore();
+  }
+  function drawCheatSheet(ctx) {
+    const scale = hudScale();
+    if (!cheatOn) {
+      local(ctx, 12 * scale, height - 46 * scale, scale);
+      bevel(ctx, 0, 0, 168, 34, 9, '#041c18d9', '#b4965a', 1.4);
+      label(ctx, '操作小抄 · 按 L 打开', 84, 17, 15, ivory, 800);
+      ctx.restore(); return;
+    }
+    local(ctx, 12 * scale, height - 292 * scale, scale);
+    bevel(ctx, 0, 0, 284, 176, 13, '#041c18e6', '#b4965a', 1.6);
+    label(ctx, '操作小抄（按 L 关闭）', 14, 20, 17, gold, 900, 'left');
+    ['WASD 走路 · 鼠标转视角', '左键打 · 右键重击 · 空格闪避', 'Q / E / R 技能（1/3/5 级解锁）',
+     'T 回城 · B 野外商店买装备', 'Shift 格挡 · Esc 暂停/投降', '先刷野发育，再打人推塔']
+      .forEach((text, i) => label(ctx, text, 14, 48 + i * 22, 15.5, ivory, 600, 'left'));
+    ctx.restore();
+  }
   function drawPlayHud(ctx) {
     const { player } = duel;
     if (player.health / player.maxHealth <= CONFIG.hud.critical) {
@@ -4469,7 +4580,9 @@
       ctx.restore();
     }
     drawRpgHud(ctx);
-    if (jungle && !pointerLocked && !touchMode && player.health) {
+    drawCheatSheet(ctx);
+    drawTutorialCard(ctx);
+    if (jungle && !pointerLocked && !touchMode && player.health && !tutorial.active) {
       local(ctx, width / 2, height * .62, hudScale());
       bevel(ctx,-215,-24,430,48,12,'#041915d9',gold,1.4);
       label(ctx,'点击画面锁定鼠标转视角 · Esc 释放',0,0,19,ivory,800);
@@ -6003,6 +6116,7 @@
     screen.lineJoin = 'round';
     if (state === State.START||state === State.PICK) drawAmbience(screen);
     if (state === State.START) drawModeSelect(screen);
+    if (state === State.START && howtoOpen) drawHowto(screen);
     if (state !== State.START && state !== State.PICK) {
       if (jungle) {
         screen.setTransform(ratio,0,0,ratio,0,0);
@@ -6101,13 +6215,14 @@
           bevel(screen,-30,-44,60,88,12,active?'#2c5c46':'#071f1bd9',gold,1.6);
           label(screen, dir < 0 ? '‹' : '›', 0, 0, 52, ivory, 900);
           screen.restore();
-        } else if (button.id === 'confirm' || button.id === 'home' || button.id === 'pickCancel' || button.id.startsWith('cross')) {
+        } else if (button.id === 'confirm' || button.id === 'home' || button.id === 'pickCancel' || button.id.startsWith('cross')
+            || ['howto','howtoClose','tutorialSkip','tutorialNext','cheatToggle'].includes(button.id)) {
           // 确认出战/返回此前只有热区没有绘制，玩家看不见按钮
           const w = button.halfWidth * 2, h = button.halfHeight * 2, primary = button.id === 'confirm';
           local(screen, button.posX, button.posY, 1);
           bevel(screen, -w / 2, -h / 2, w, h, Math.min(20, h / 2.4),
             primary ? (active ? '#a8761c' : '#7a5410') : (active ? '#2c5c46' : '#071f1b'), gold, primary ? 3 : 1.6);
-          label(screen, primary ? (pickReady?'✓ 已确认 · 等待全员':'▶ 确认出战') : button.id==='pickCancel' ? '取消准备' : button.id.startsWith('cross') ? button.text : '‹ 返回', 0, 0, Math.max(13, Math.min(20, h * .42)), primary ? '#fff3d1' : ivory, 900);
+          label(screen, primary ? (pickReady?'✓ 已确认 · 等待全员':'▶ 确认出战') : button.id==='pickCancel' ? '取消准备' : button.id==='home' ? '‹ 返回' : button.text, 0, 0, Math.max(13, Math.min(20, h * .42)), primary ? '#fff3d1' : ivory, 900);
           screen.restore();
         }
         continue;
@@ -6126,8 +6241,12 @@
     function area(id,text,posX,posY,span,depth) {
       buttons.push({id,text,type:'area',posX,posY,halfWidth:span/2,halfHeight:depth/2});
     }
-    if (state === State.START) {
+    if (state === State.START && howtoOpen) {
+      const scale = Math.min(width / 980, height / 860, 1.25);
+      area('howtoClose','知道了，关闭',width/2,height/2+322*scale,300*scale,58*scale);
+    } else if (state === State.START) {
       const {scale,center,top,tall}=selector();
+      area('howto','？ 怎么玩',118*scale,54*scale,196*scale,60*scale);
       const bw=tall?300:360, by=top+(tall?500:455)*scale;
       area('mode:solo','个人竞技',center-(bw/2+14)*scale,by,bw*scale,110*scale);
       area('mode:team','团队竞技',center+(bw/2+14)*scale,by,bw*scale,110*scale);
@@ -6153,6 +6272,11 @@
       area('site','商店 / 祭坛',center+348*scale,bottom,76*scale,62*scale);
       duel.player.slots.forEach((id,index)=>area(`slot:${index}`,id?`升级${skillData[id].name}`:'技能册',center+(-238+index*58)*scale,bottom,56*scale,84*scale));
       ['Q','E','R'].forEach((key,i)=>area(`skill${key}`,`${key} ${skillName(duel.player.hero,key)}`,center+(118+i*76)*scale,bottom,68*scale,84*scale));
+      area('cheatToggle',cheatOn?'小抄关':'小抄开',96*scale,height-29*scale,168*scale,34*scale);
+      if(tutorial.active){
+        area('tutorialSkip','跳过教学',center+30*scale+282*scale,height-208*scale-28*scale,116*scale,40*scale);
+        if(tutorial.step>=6)area('tutorialNext','下一步',center+30*scale+282*scale,height-208*scale+22*scale,116*scale,40*scale);
+      }
     } else if(state===State.BOOKS){
       const {narrow,scale,span,top}=bookLayout();
       const entry=(id,text,across,down,span,depth)=>area(id,text,width/2+across*scale,top+down*scale,span*scale,depth*scale);
@@ -6203,7 +6327,7 @@
       const {scale,controlsY}=hudMetrics();
       add('pause', '暂停 (Esc)', 'icon',width-43*scale,controlsY,scale);
     }
-    if (document.fullscreenEnabled && state === State.START) {
+    if (document.fullscreenEnabled && state === State.START && !howtoOpen) {
       const left = width - control * (state === State.PLAY ? 2.28 : 1);
       add('full', document.fullscreenElement ? '退出全屏 (F)' : '进入全屏 (F)', 'icon', left, control, control / 46);
     }
@@ -6890,6 +7014,7 @@
     if (!duel.player.health || duel.finish) return;
     if (shop && distanceTo(duel.player,nearestShop(duel.player))>175) return notify('升级购买只能去野外商店（小地图「商」），基地只能回血复活');
     duel.shopping=shop;
+    if (shop) tutorial.openedShop = true;
     duel.messageTime=0;
     unlockPointer();
     state=State.BOOKS;
@@ -6898,6 +7023,11 @@
 
   let resumeGraceUntil = 0, intentionalUnlock = false, lastBlurAt = 0;
   function act(action) {
+    if(action==='howto' && state===State.START){howtoOpen=true;buildButtons();dirty=true;return;}
+    if(action==='howtoClose'){howtoOpen=false;buildButtons();dirty=true;return;}
+    if(action==='tutorialSkip'){skipTutorial();return;}
+    if(action==='tutorialNext'){advanceTutorial();return;}
+    if(action==='cheatToggle'){cheatOn=!cheatOn;saveCheat();buildButtons();dirty=true;return;}
     if(action==='quality')return; // 画质锁定均衡，不能切换
     // 宽限只挡自动触发（锁定丢失误判），主动 Esc/P/暂停按钮随时能暂停
     if(action.startsWith('cross')) {
@@ -7220,6 +7350,10 @@ if(action.startsWith('page:') && state===State.PICK){return;} // 一面20个不�
     if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
     const key = event.code;
     unlockAudio();
+    if(!event.repeat && howtoOpen && state===State.START && ['Escape','Enter','NumpadEnter'].includes(key)){howtoOpen=false;buildButtons();dirty=true;return;}
+    if(!event.repeat && key==='KeyL' && state===State.PLAY){cheatOn=!cheatOn;saveCheat();buildButtons();notify(cheatOn?'操作小抄已打开（L 关闭）':'操作小抄已关闭（L 打开）');return;}
+    if(!event.repeat && key==='KeyG' && state===State.PLAY && tutorial.active){skipTutorial();return;}
+    if(!event.repeat && (key==='Enter'||key==='NumpadEnter') && state===State.PLAY && tutorial.active && tutorial.step>=6){advanceTutorial();return;}
     if(state===State.START && lobbyPanel.childElementCount){
       if(key==='Escape')setMode('single');
       else if(key==='Enter')document.getElementById('startGame')?.click();
@@ -7333,6 +7467,7 @@ if(action.startsWith('page:') && state===State.PICK){return;} // 一面20个不�
         queueAction(input.mouseHeld);
       if (!duel.finish) elapsedTicks++;
       updateDuel();
+      updateTutorial();
       if(jungle)smoothCamera();
     }
     ambientTicks++;
@@ -7402,7 +7537,9 @@ if(action.startsWith('page:') && state===State.PICK){return;} // 一面20个不�
     get chosenHero(){return chosenHero;}, get pickEndsAt(){return pickEndsAt;}, get crosshair(){return crosshair;}, skillName, heroDamageScale, get heroPage(){return heroPage;}, get pointerLocked(){return pointerLocked;},
     get quality(){return quality;}, get dynRes(){return dynRes;}, get gameMode(){return gameMode;}, setElapsedTicks(v){elapsedTicks=v;}, get elapsedTicks(){return elapsedTicks;}, get teamSize(){return teamSize;}, LEVEL_CAP, earnExperience, respawnSeconds, castSkill, startRecall, buyRandomBook, resetBuild, inBush, visibleToPlayer, spawnTimedBoss, startFinalPhase, updateBossSchedule, HEROES, act, castActive, pickHero, takenHeroes, allHeroes, MAP, ITEMS, spawnWave, buyGear,
     handleNetMessage, lockPointer, unlockPointer, setQuality, trackPerformance, buildButtons, refreshStats, heroStrike, beginRoll,
-    get buttons(){return buttons;}, keys, queueAction, buyGear, openBooks };
+    get buttons(){return buttons;}, keys, queueAction, buyGear, openBooks,
+    get tutorial(){return tutorial;}, get howtoOpen(){return howtoOpen;}, get cheatOn(){return cheatOn;},
+    advanceTutorial, skipTutorial, updateTutorial, TUTORIAL_STEPS };
   requestAnimationFrame(frame);
 })();
 </script>
