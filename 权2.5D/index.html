@@ -73,7 +73,7 @@
   <div id="lobbyInfo">
     <div class="desktopGuide">WASD/右键移动 · 鼠标瞄准 · 左键攻击 · Q/E/R 技能 · T 回城 · B 野外商店</div>
     <div class="mobileGuide">左摇杆移动 · 拖动环视 · 双指缩放</div>
-    <small>权 v2026.12.29-2.5D镜头居中版</small>
+    <small>权 v2026.12.29-2.5D立体版</small>
   </div>
   <div id="lobbyPanel"></div>
 </div>
@@ -85,7 +85,7 @@
   const screen = canvas.getContext('2d');
   const stage3d = document.getElementById('jungle3d');
   let jungle = null, glFailed = true, shadows = true; // 2.5D版纯Canvas渲染
-  const SQUASH = 0.72; const FIGHTER_Y = 1.3889; const MOBA = true;
+  const SQUASH = 0.62; const FIGHTER_Y = 1.6129; const MOBA = true; // 王者/LOL斜俯视：纵深强压缩，角色立体站立不压扁
   const orbit = { yaw: .22, targetYaw: .22, pitch: .36, targetPitch: .36, distance: 364, zoom: 364,
     center: null, scene: null, pointers: new Map(), eye: null, forward: null, up: null, right: null };
   const scenery = document.createElement('canvas');
@@ -1622,7 +1622,7 @@
 
   function fitCombatView() {
     const scale = Math.max(width / MAP.width, height / MAP.height,
-      ui.compact ? Math.max(width / 795, height / 1440) : Math.min(width / 1120, height / 690));
+      ui.compact ? Math.max(width / 795, height / 1440) : Math.min(width / 980, height / 600)); // 镜头更近，角色更大看得清
     view = { scale, radiusX: MAP.width / 2 - 89, radiusY: MAP.height / 2 - 132 };
     followPlayer();
   }
@@ -3921,6 +3921,11 @@
   function drawFighter(ctx, actor, trail = null) {
     const charging = !actor.human && ((actor.attack && actor.attack.age < actor.attack.spec.windup) || actor.feint);
     const scale = actor.scale;
+    if (!trail && actor.health) { // 立体投影：影子偏右下，角色站得高
+      local(ctx, actor.posX + 16 * scale, actor.posY + 30 * scale, scale, scale * .5);
+      oval(ctx, 0, 0, 40, 15, '#04120bcc');
+      ctx.restore();
+    }
     if (!trail && !actor.flash && !charging && !actor.evade && actor.health) {
       local(ctx, actor.posX, actor.posY, scale, scale * FIGHTER_Y);
       paintBody(ctx, actor, actor.roll);
@@ -4027,10 +4032,11 @@
     glow(ctx, 2, 29, 53, 25, '#010e0ade', '#0416097d', '#01110d00');
     oval(ctx, 0, 28, 31, 10, '#01150978');
     if (actor.health) {
-      const hue = actor.human ? '#64f5ca' : actor.stats.hue;
+      const hue = actor.human ? '#3fa9ff' : actor.team === duel.playerTeam ? '#3fa9ff' : '#ff3b30'; // 我方蓝圈敌方红圈
       local(ctx, 0, 27, 1, .53);
-      arcStroke(ctx, 36, .17, Math.PI - .17, hue, 3.6);
-      arcStroke(ctx, 36, Math.PI + .17, TAU - .17, hue, 2);
+      arcStroke(ctx, actor.human ? 44 : 36, .17, Math.PI - .17, hue, actor.human ? 5 : 3.6);
+      arcStroke(ctx, actor.human ? 44 : 36, Math.PI + .17, TAU - .17, hue, actor.human ? 3.4 : 2);
+      if (actor.human) arcStroke(ctx, 52, 0, TAU, '#3fa9ff66', 2.4); // 玩家外圈，草丛里也找得到自己
       ctx.restore();
       if (actor.human && !actor.roll) {
         local(ctx, 0, 0, 1, 1, actor.facing);
@@ -4138,6 +4144,51 @@
     ctx.restore();
   }
 
+  function hash2(x, y) { let h = Math.imul(x, 374761393) + Math.imul(y, 668265263); h = Math.imul(h ^ (h >> 13), 1274126177); return ((h ^ (h >> 16)) >>> 0) / 4294967295; }
+  function drawTree25(ctx, posX, posY, size, seed) {
+    local(ctx, posX, posY);
+    oval(ctx, 18 * size, 10 * size, 58 * size, 18 * size, '#04120b99'); // 树影
+    paint(ctx, `M${-9 * size} 0 L${-5 * size} ${-86 * size} L${6 * size} ${-86 * size} L${10 * size} 0Z`, '#4a3220', '#2a1c10', 2); // 树干立面
+    paint(ctx, `M${2 * size} 0 L${5 * size} ${-86 * size} L${10 * size} 0Z`, '#33220f'); // 树干暗面
+    const greens = ['#1d5c33', '#277544', '#359155', '#48ad68'];
+    for (let i = 0; i < 4; i++) { // 层叠树冠，越上越亮越小，立体高度
+      const cy = (-92 - i * 34) * size, r = (66 - i * 11) * size;
+      oval(ctx, (hash2(seed, i) - .5) * 22 * size, cy, r, r * .72, greens[i], (hash2(seed, i + 9) - .5) * .5);
+      oval(ctx, -r * .3, cy - r * .28, r * .42, r * .26, '#7ed49266');
+    }
+    ctx.restore();
+  }
+  function drawStructure25(ctx, st) {
+    const mine = st.team === duel.playerTeam;
+    const teamColor = mine ? '#3fa9ff' : '#ff3b30';
+    const w = st.structure === 'base' ? 120 : 74, h = st.structure === 'base' ? 210 : 250;
+    local(ctx, st.posX, st.posY);
+    oval(ctx, 26, 16, w * 1.05, 30, '#04120baa'); // 投影
+    paint(ctx, `M${-w} 0 L${-w * .78} ${-h} L${w * .78} ${-h} L${w} 0Z`, '#8d99a6', '#3c4652', 3); // 塔身正面
+    paint(ctx, `M${w * .3} 0 L${w * .42} ${-h} L${w * .78} ${-h} L${w} 0Z`, '#5d6875'); // 塔身侧面暗
+    paint(ctx, `M${-w * .78} ${-h} L0 ${-h - 34} L${w * .78} ${-h} L0 ${-h + 26}Z`, '#aeb9c6', '#3c4652', 3); // 塔顶面
+    for (let i = -2; i <= 2; i++) paint(ctx, `M${i * w * .34 - 11} ${-h - 6} h22 v-26 h-22Z`, '#77828f', '#3c4652', 2); // 城垛
+    glow(ctx, 0, -h - 52, 54, 54, teamColor + 'aa', teamColor + '00');
+    diamond(ctx, 0, -h - 52, st.structure === 'base' ? 34 : 24, teamColor, '#eaf6ff', 3); // 队伍水晶
+    paint(ctx, `M${-w * .34} 0 L${-w * .3} ${-h * .42} Q0 ${-h * .56} ${w * .3} ${-h * .42} L${w * .34} 0Z`, '#2c3644', '#171f29', 2.5); // 塔门
+    ctx.restore();
+    local(ctx, st.posX, st.posY - h - 104);
+    bevel(ctx, -62, -13, 124, 26, 7, '#10221aeb', teamColor, 1.6);
+    label(ctx, `${st.title} ${Math.ceil(st.health)}`, 0, 0, 16, mine ? '#bfe1ff' : '#ffc4bc', 800);
+    ctx.fillStyle = '#231514'; ctx.fillRect(-62, 16, 124, 8);
+    ctx.fillStyle = teamColor; ctx.fillRect(-62, 16, 124 * Math.max(0, st.health / st.maxHealth), 8);
+    ctx.restore();
+  }
+  function drawNameplate(ctx, actor) {
+    const mine = actor.human || actor.team === duel.playerTeam;
+    local(ctx, actor.posX, actor.posY - 158 * actor.scale);
+    bevel(ctx, -58, -15, 116, 30, 8, '#10221aeb', mine ? '#3fa9ff' : '#ff3b30', actor.human ? 2.4 : 1.5);
+    label(ctx, `${actor.title || actor.hero?.name || ''} Lv.${actor.level}`, 0, 0, 17, mine ? '#d8efff' : '#ffd2cb', 900);
+    ctx.fillStyle = '#231514'; ctx.fillRect(-58, 18, 116, 9);
+    ctx.fillStyle = mine ? '#3fa9ff' : '#ff3b30'; // 队友蓝血条，其他红
+    ctx.fillRect(-58, 18, 116 * Math.max(0, actor.health / actor.maxHealth), 9);
+    ctx.restore();
+  }
   function drawCombat(ctx) {
     const { player, impact } = duel;
     const enemies = [...duel.enemies,...duel.rivals,...duel.remotes.values()].filter(actor => actor.health && visible(actor));
@@ -4171,12 +4222,50 @@
       label(ctx, '宝箱', 0, -40, 16, '#ffd76a');
       ctx.restore();
     }
+    // 等距菱形地砖（斜45度纵深感），只画镜头附近
+    ctx.strokeStyle = '#ffffff10'; ctx.lineWidth = 2;
+    const tile = 260, gx0 = Math.floor((view.cameraX - 1400) / tile), gx1 = Math.ceil((view.cameraX + 1400) / tile);
+    const gy0 = Math.floor((view.cameraY - 1400) / tile), gy1 = Math.ceil((view.cameraY + 1400) / tile);
+    for (let gx = gx0; gx <= gx1; gx++) for (let gy = gy0; gy <= gy1; gy++) {
+      if ((gx + gy) % 2) continue;
+      ctx.beginPath();
+      ctx.moveTo(gx * tile, gy * tile - tile / 2); ctx.lineTo(gx * tile + tile / 2, gy * tile);
+      ctx.lineTo(gx * tile, gy * tile + tile / 2); ctx.lineTo(gx * tile - tile / 2, gy * tile);
+      ctx.closePath(); ctx.stroke();
+    }
     for (const enemy of enemies) groundMark(ctx, enemy);
+    for (const ally of duel.allies) if (ally.health && visible(ally)) groundMark(ctx, ally);
     if (player.health) groundMark(ctx, player);
     for (const fallen of duel.fallen) drawFighter(ctx, fallen);
     for (const trail of duel.trails) drawFighter(ctx, player, trail);
-    const actors = (player.health ? [player, ...enemies] : enemies).sort((first, second) => first.posY - second.posY);
-    for (const actor of actors) drawFighter(ctx, actor);
+    // 遮挡排序：树、塔、基地、队友、小兵、敌人按纵深画，玩家最后画，草丛树木永不遮玩家本体
+    const drawList = [];
+    for (const actor of [...enemies, ...duel.allies.filter(a => a.health && visible(a)), ...duel.minions.filter(m => m.health && visible(m))])
+      drawList.push({ y: actor.posY, fn: () => drawFighter(ctx, actor) });
+    for (const st of duel.structures) if (st.health && visible(st)) drawList.push({ y: st.posY, fn: () => drawStructure25(ctx, st) });
+    const step = 380;
+    for (let gx = Math.floor((view.cameraX - 1500) / step); gx <= Math.ceil((view.cameraX + 1500) / step); gx++)
+      for (let gy = Math.floor((view.cameraY - 1500) / step); gy <= Math.ceil((view.cameraY + 1500) / step); gy++) {
+        const seed = gx * 131 + gy * 17;
+        if (hash2(gx, gy) < .42) continue;
+        const tx = gx * step + (hash2(gx, gy + 50) - .5) * 220, ty = gy * step + (hash2(gx + 50, gy) - .5) * 220;
+        if (Math.abs(tx) > 2520 || Math.abs(ty) > 1720) continue;
+        if (MAP.camps.some(c => Math.hypot(tx - c.posX, ty - c.posY) < 330)) continue;
+        if (MAP.shops.some(c => Math.hypot(tx - c.posX, ty - c.posY) < 300)) continue;
+        if (MAP.bases.some(c => Math.hypot(tx - c.posX, ty - c.posY) < 420)) continue;
+        if (Math.abs(tx * .55 + ty) < 240) continue; // 中路兵线不长树
+        const size = .8 + hash2(gy, gx) * .55;
+        drawList.push({ y: ty, fn: () => drawTree25(ctx, tx, ty, size, seed) });
+      }
+    drawList.sort((a, b) => a.y - b.y);
+    for (const item of drawList) item.fn();
+    if (player.health) { // 玩家始终正中间且可见：最后画，不被任何东西遮
+      ctx.globalAlpha = 1;
+      groundMark(ctx, player);
+      drawFighter(ctx, player);
+      drawNameplate(ctx, player);
+    }
+    for (const ally of duel.allies) if (ally.health && visible(ally)) drawNameplate(ctx, ally);
     for (const enemy of enemies) actionEffects(ctx, enemy);
     actionEffects(ctx, player);
     for (const enemy of enemies) {
