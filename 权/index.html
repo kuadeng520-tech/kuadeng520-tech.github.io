@@ -73,7 +73,7 @@
   <div id="lobbyInfo">
     <div class="desktopGuide">WASD 移动 · 鼠标转视角 · 左键攻击 · Q/E/R 技能 · T 回城 · B 野外商店</div>
     <div class="mobileGuide">左摇杆移动 · 拖动环视 · 双指缩放</div>
-    <small>权 v2026.12.29-点击修复版</small>
+    <small>权 v2026.12.29-技能血条版</small>
   </div>
   <div id="lobbyPanel"></div>
 </div>
@@ -2154,6 +2154,17 @@
   function queueAction(kind) {
     if (state !== State.PLAY || duel.finish || !duel.player.health) return;
     const actor = duel.player;
+    if (kind === 'skillQ' || kind === 'skillE' || kind === 'skill') {
+      const slot = kind === 'skill' ? 'R' : kind.slice(-1);
+      const need = slot === 'Q' ? 1 : slot === 'E' ? 3 : 5;
+      if (actor.level < need) { notify(`${slot} 技能「${skillName(actor.hero, slot)}」${need} 级解锁，现在 ${actor.level} 级，先打野升级`); sound('swing'); return; }
+      const cd = slot === 'Q' ? actor.cdQ : slot === 'E' ? actor.cdE : actor.skillCd;
+      if (cd > 0) { notify(`${slot} 技能「${skillName(actor.hero, slot)}」冷却中，还剩 ${Math.ceil(cd / 60)} 秒`); return; }
+      // 技能指令优先且保留2秒：普攻/按住左键期间按QER不能被13帧TTL吞掉静默
+      input.commands = input.commands.filter(command => !command.kind.startsWith('skill'));
+      input.commands.unshift({ kind, ttl: 120 });
+      return;
+    }
     if (kind === 'roll') input.commands.length = 0;
     const chaining = kind === 'light' && ((actor.attack && !actor.attack.spec.heavy) ||
       input.commands.some(command => command.kind === 'light'));
@@ -2286,6 +2297,7 @@
   const timers = ['stun', 'flash', 'cooldown', 'perfect', 'retry', 'counter', 'broken', 'notice', 'regenDelay', 'chainTime', 'guardTime',
     'protection', 'evade', 'evadeCooldown', 'riposte', 'wait', 'skillCd', 'cdQ', 'cdE', 'exposed'];
   function tickActor(actor) {
+    if (actor.castFx && --actor.castFx.life <= 0) actor.castFx = null;
     if (actor.haste) actor.smoothHaste += (actor.haste - actor.smoothHaste) * .08;
     for (const timer of timers) if (actor[timer]) actor[timer]--;
     if (actor.roll && ++actor.roll.age >= CONFIG.roll.duration) actor.roll = null;
@@ -2450,16 +2462,20 @@
     if (actor.level < need) { if (actor.human) notify(`${slot} 技能 ${need} 级解锁`); return false; }
     if (slot === 'R') return castActive(actor, target);
     const cdKey = slot === 'Q' ? 'cdQ' : 'cdE';
-    if (actor[cdKey] > 0) return false;
+    if (actor[cdKey] > 0) { if (actor.human) notify(`${slot} 技能冷却中，还剩 ${Math.ceil(actor[cdKey] / 60)} 秒`); return false; }
     actor[cdKey] = slot === 'Q' ? 360 : 720;
     actor.exposed = 180;
     const angle = target && target.health ? directionTo(actor, target) : actor.facing;
     actor.facing = angle;
     const scale = 1 + actor.level * .04;
-    floatText(actor, `${slot} ${skillName(hero, slot)}`, hero.color, 22, 52, 50);
-    shockwave(actor, 'crush', 14, slot === 'Q' ? 170 : 130, hero.color);
-    spray(actor.posX, actor.posY - 36, -Math.PI / 2, hero.color, 18);
-    sound(slot === 'Q' ? 'heavy' : 'swing');
+    actor.castFx = { life: 26, max: 26, color: hero.color, slot };
+    floatText(actor, `${slot} ${skillName(hero, slot)}！`, hero.color, 31, 72, 58);
+    shockwave(actor, 'crush', 26, slot === 'Q' ? 245 : 195, hero.color);
+    shockwave(actor, 'crush', 18, slot === 'Q' ? 150 : 115, '#fff6d8');
+    spray(actor.posX, actor.posY - 36, angle, hero.color, 46);
+    spray(actor.posX, actor.posY - 36, -Math.PI / 2, '#fff6d8', 22);
+    if (actor.human) { duel.shake = Math.max(duel.shake || 0, 4); duel.shakeTime = 9; }
+    sound('heavy');
     const foes = () => targetsFor(actor).filter(t => t.health);
     if (slot === 'Q') {
       const dmg = Math.max(1, Math.round(actor.attackPower * 1.05 * scale * heroDamageScale(actor) * (actor.rival ? .82 : 1)));
@@ -2493,16 +2509,20 @@
   }
   function castActive(actor, target) {
     const hero = actor.hero;
-    if (!hero || !actor.health || actor.skillCd > 0 || actor.stun || duel.finish) return false;
+    if (!hero || !actor.health || actor.stun || duel.finish) return false;
+    if (actor.skillCd > 0) { if (actor.human) notify(`R 大招「${hero.active.name}」冷却中，还剩 ${Math.ceil(actor.skillCd / 60)} 秒`); return false; }
     actor.exposed = 180;
     const act = hero.active, p = act.params;
     actor.skillCd = Math.round(act.cd * (hero.passive.kind === 'cdr' ? 1 - hero.passive.val / 100 : 1));
     const angle = target && target.health ? directionTo(actor, target) : actor.facing;
     actor.facing = angle;
     const dmg = Math.max(1, Math.round(actor.attackPower * (p.dmg || 0) * heroDamageScale(actor) * (actor.rival ? .82 : 1)));
-    floatText(actor, act.name, hero.color, 25, 52, 58);
-    shockwave(actor, 'crush', 18, p.radius || 150, hero.color);
-    spray(actor.posX, actor.posY - 40, -Math.PI / 2, hero.color, 26);
+    actor.castFx = { life: 34, max: 34, color: hero.color, slot: 'R' };
+    floatText(actor, `R ${act.name}！`, hero.color, 36, 84, 66);
+    shockwave(actor, 'crush', 34, Math.max(260, p.radius || 200), hero.color);
+    shockwave(actor, 'crush', 24, 170, '#fff6d8');
+    spray(actor.posX, actor.posY - 40, angle, hero.color, 64);
+    spray(actor.posX, actor.posY - 40, -Math.PI / 2, '#fff6d8', 30);
     if (actor.human && shakeOn) duel.shake = Math.max(duel.shake, 3), duel.shakeTime = 8;
     sound('heavy');
     if (actor.human) lanSend({ t: 'skill', hero: actor.heroIndex, name: act.name });
@@ -2577,6 +2597,16 @@
     const moveY = forward * Math.sin(yaw) + across * Math.cos(yaw);
     const guard = input.guardEdge || touch.guarding || keys.has('ShiftLeft') || keys.has('ShiftRight');
     if(jungle && target && distanceTo(actor,target)>Math.max(heroRange(actor)+130,300)+target.radius)target=null;
+    const skillIndex = input.commands.findIndex(command => command.kind.startsWith('skill'));
+    if (skillIndex >= 0 && !actor.stun && !actor.roll) {
+      const [command] = input.commands.splice(skillIndex, 1);
+      if (jungle) {
+        actor.facing = yaw; // 没目标也朝准星放空技能，特效照出
+        if (target && angleGap(yaw, directionTo(actor, target)) > .42) target = null;
+      } else if (target) actor.facing = directionTo(actor, target);
+      actor.attack = null; // 技能打断普攻，立即释放看得见
+      castSkill(actor, command.kind === 'skill' ? 'R' : command.kind.slice(-1), target);
+    }
     if (!actor.stun && !actor.attack && !actor.roll) {
       // 玩家不按键绝不自己打：无自动攻击，普攻/技能只认输入指令
       if (jungle) {
@@ -4000,7 +4030,7 @@
     const span = 63 * actor.scale, hue = actor.stats.hue;
     local(ctx, actor.posX, posY);
     bevel(ctx, -span / 2 - 2, -6, span + 4, 12, 3, '#231514', '#0a1411', 1.5);
-    ctx.fillStyle = actor.broken ? '#ffcc69' : actor.guarding ? '#65dfff' : '#fa6544';
+    ctx.fillStyle = '#ff3b30'; // 野怪/敌方红血条
     ctx.fillRect(-span / 2, -3.5, span * actor.health / actor.maxHealth, 7);
     ctx.fillStyle = '#ffffff66';
     ctx.fillRect(-span / 2, -3.5, span * actor.health / actor.maxHealth, 1.5);
@@ -4059,7 +4089,7 @@
     actionEffects(ctx, player);
     for (const enemy of enemies) {
       enemyBar(ctx, enemy);
-      if(enemy.rival||enemy.remoteId) label(ctx,`${enemy.title}  Lv.${enemy.level}${enemy.remoteId?'':' ★'+enemy.stars}`,enemy.posX,enemy.posY-144*enemy.scale,18,enemy.remoteId?'#8df8ce':'#ffd59e');
+      if(enemy.rival||enemy.remoteId) label(ctx,`${enemy.title}  Lv.${enemy.level}${enemy.remoteId?'':' ★'+enemy.stars}`,enemy.posX,enemy.posY-144*enemy.scale,18,'#ffb3ab');
     }
     if (impact) {
       local(ctx, impact.posX, impact.posY, impact.size / 25, impact.size / 25, .28);
@@ -4153,10 +4183,10 @@
     for(const shop of MAP.shops){const [across,down]=project(shop);oval(ctx,across,down,8,8,'#d8952e');label(ctx,'商',across,down,11,'#fff5d1');}
     {const [across,down]=project(MAP.altar);oval(ctx,across,down,9,9,'#48a98e');label(ctx,'祭',across,down,12,'#fff5d1');}
     MAP.bases.forEach((base,team)=>{const [across,down]=project(base);
-      bevel(ctx,across-9,down-9,18,18,4,team===duel.playerTeam?'#145c3a':'#7a1f1f',team===duel.playerTeam?'#5cffa8':'#ff7a5c',1.6);
+      bevel(ctx,across-9,down-9,18,18,4,team===duel.playerTeam?'#123a6e':'#7a1f1f',team===duel.playerTeam?'#4dc3ff':'#ff3b30',1.6);
       label(ctx,'基',across,down,11,'#fff5d1');});
     for(const st of duel.structures)if(st.health){const [across,down]=project(st);
-      diamond(ctx,across,down,st.structure==='base'?8:6,st.team===duel.playerTeam?'#5cffa8':'#ff7a5c','#10251c',1.2);}
+      diamond(ctx,across,down,st.structure==='base'?8:6,st.team===duel.playerTeam?'#2f7bff':'#ff3b30','#10251c',1.2);}
     if(jungle){
       const [left,top]=project(duel.player);
       ctx.save();ctx.beginPath();ctx.rect(0,0,mapWidth,mapHeight);ctx.clip();
@@ -4171,11 +4201,11 @@
     }
     for(const chest of duel.chests){const [across,down]=project(chest);diamond(ctx,across,down,6,'#ffd76a','#6e4520',1);}
     for(const m of duel.minions)if(m.health){const [across,down]=project(m);
-      oval(ctx,across,down,2.2,2.2,m.team===duel.playerTeam?'#5cffa8':'#ff7a5c');}
+      oval(ctx,across,down,2.2,2.2,m.team===duel.playerTeam?'#2f7bff':'#ff3b30');}
     for(const actor of [...allHeroes(),duel.boss,...duel.remotes.values()])if(actor?.health&&(actor.boss||visibleToPlayer(actor))){
       const [across,down]=project(actor);
       oval(ctx,across,down,actor.boss?8:5.3,actor.boss?8:5.3,'#04150e');
-      oval(ctx,across,down,actor.boss?6:4,actor.boss?6:4,actor.human?'#66ffe5':actor.boss?'#ec98ff':actor.team===duel.playerTeam?'#3ddc84':'#ff5948');
+      oval(ctx,across,down,actor.boss?6:4,actor.boss?6:4,actor.team!==undefined&&actor.team===duel.playerTeam?(actor.human?'#4dc3ff':'#2f7bff'):'#ff3b30');
     }
   }
 
@@ -4192,7 +4222,7 @@
     label(ctx,`${player.hero.name}·${player.hero.cls}  Lv.${player.level}`,16,22,20,ivory,900,'left');
     label(ctx,`★ ${player.stars}　金 ${player.gold}　木 ${player.wood}`,336,22,17,gold,800,'right');
     label(ctx,`${Math.round(fpsNow)} FPS · ${frameMs.toFixed(1)}ms · 镜头 ${(364/orbit.zoom).toFixed(1)}倍 · 分辨率 ${dynRes.toFixed(2)}倍`,336,42,12.5,'#8df8ce',700,'right',fontFamily,330);
-    const bars=[[player.health,player.maxHealth,'#239c72','生命'],[Math.ceil(player.energy),100,'#bd8527','体力·闪避'],[player.xp,xpNeeded(player.level),'#377bc0','经验']];
+    const bars=[[player.health,player.maxHealth,'#2f7bff','生命'],[Math.ceil(player.energy),100,'#bd8527','体力·闪避'],[player.xp,xpNeeded(player.level),'#377bc0','经验']];
     bars.forEach(([value,total,color,name],index)=>{
       const top=54+index*24;
       ctx.fillStyle='#0a0f10';ctx.fillRect(15,top,322,20);
@@ -4358,7 +4388,7 @@
     label(ctx, `${boss.health} / ${boss.maxHealth}`, 187, -9, 16, ivory, 700, 'right', 'Arial, sans-serif');
     ctx.fillStyle = '#4d2920';
     ctx.fillRect(-189, 6, 378, 11);
-    ctx.fillStyle = vertical(ctx, 6, 17, boss.enraged ? '#ffb038' : '#ff7f55', '#b72216');
+    ctx.fillStyle = vertical(ctx, 6, 17, '#ff5a4d', '#c81e12'); // Boss 红血条
     ctx.fillRect(-189, 6, 378 * boss.health / boss.maxHealth, 11);
     diamond(ctx, 378 * CONFIG.boss.rageAt - 189, 11, 5, '#fff0b0', '#783214', 1.4);
     if (charging) {
@@ -5416,7 +5446,8 @@
     const age=attack?(attack.previousAge<spec.windup && attack.age>=spec.windup?spec.windup:
       attack.age+(!duel.stop && attack.age>=spec.windup?frameAlpha*(attack.rate||1):0)):0;
     const pose=spec?punchPose(spec,age):{coil:0,swing:0,twist:0};
-    const side=spec?.side||1, extension=pose.swing, retract=pose.coil;
+    const castSwing=actor.castFx?Math.sin((1-actor.castFx.life/actor.castFx.max)*Math.PI):0;
+    const side=spec?.side||1, extension=Math.max(pose.swing,castSwing), retract=pose.coil;
     const guard=!!actor.guarding, recoil=Math.min(1,(actor.flash||0)/CONFIG.feedback.flash+(actor.stun ? .14 : 0));
     const rolling=actor.roll?(actor.roll.age+frameAlpha)/CONFIG.roll.duration:0;
     const yaw=actor.roll?.direction??motion.facing;
@@ -5728,10 +5759,15 @@
       const size=poseActor(draw,actor);
       if(!actor.health)continue;
       actors.push({actor,gap,point:project3D([actor.posX,foot+size+10,actor.posY])});
-      const marker=actor.human?'#5bffd5':actor.team!==undefined&&actor.team===duel.playerTeam?'#5cffa8':actor.team!==undefined?'#ff6a4d':actor.remoteId?'#81ddff':actor.elite?'#ffcb5b':'#fc603c';
+      const marker=actor.team!==undefined&&actor.team===duel.playerTeam?(actor.human?'#4dc3ff':'#2f7bff'):'#ff3b30'; // 队友蓝，其他红
       if(gap<480) {
         const radius=(actor.radius||24)*1.34;
         puff([actor.posX,foot+3.1,actor.posY],radius,radius,marker,actor.human?.37:.27,3);
+      }
+      if(actor.castFx && gap<900){
+        const cp=1-actor.castFx.life/actor.castFx.max;
+        puff([actor.posX,foot+62*actor.scale,actor.posY],(70+cp*150)*actor.scale,(90+cp*120)*actor.scale,actor.castFx.color,.5*(1-cp)+.18,3,duel.ticks*.12);
+        puff([actor.posX,foot+6,actor.posY],(50+cp*190)*actor.scale,(50+cp*190)*actor.scale,actor.castFx.color,.4*(1-cp)+.12,3);
       }
       if(actor.poison && gap<720){
         for(let index=0;index<count(10);index++){
@@ -5872,7 +5908,7 @@
       if(!point || gap>1150)continue;
       const charging=actor.attack && actor.attack.age<actor.attack.spec.windup && !actor.human;
       if(actor.hero&&actor.team!==duel.playerTeam&&!visibleToPlayer(actor))continue;
-      const hue=actor.human?'#7dfad5':actor.team!==undefined?(actor.team===duel.playerTeam?'#8dffb0':'#ff9a7a'):actor.remoteId?'#a6e9ff':charging?'#ff9769':actor.elite?'#ffe074':'#ffe7ce';
+      const hue=actor.team!==undefined&&actor.team===duel.playerTeam?'#9fd0ff':'#ffb3ab'; // 队友蓝字，其他红字
       const name=actor.title||actor.hero?.name||actor.stats?.name||'野怪';
       const mark=charging ? (actor.attack.spec.name || (actor.attack.spec.heavy?'重击！':'出击！')) : actor.guarding?'格挡':actor.broken?'破防':'';
       const title=`${actor.elite?'精英 · ':''}${name} ${actor.level?'Lv.'+actor.level:actor.rank?'Lv.'+actor.rank:''}${mark?'  '+mark:''}`;
@@ -5885,13 +5921,11 @@
       bevel(ctx,left-span/2,top-depth/2,span,depth,4,charging?'#741d12ec':'#031915d9',charging?'#ffc37c':'#d1c69573',1);
       label(ctx,title,left,top-7,size,hue,700);
       const bw=span-12, frac=clamp(actor.health/actor.maxHealth,0,1);
-      ctx.fillStyle='#0a0f10';ctx.fillRect(left-bw/2,top+depth/2-9,bw,5);
-      ctx.fillStyle=actor.team!==undefined?(actor.team===duel.playerTeam?'#3ddc84':'#ff5a3c'):'#ffb35c';
-      ctx.fillRect(left-bw/2,top+depth/2-9,bw*frac,5);
-      if(actor.shieldHp>0){ctx.fillStyle='#9fe8ff';ctx.fillRect(left-bw/2,top+depth/2-13,bw*clamp(actor.shieldHp/actor.maxHealth,0,1),3);}
-      ctx.fillStyle='#471913';ctx.fillRect(left-span/2+5,top+depth/2-7,span-10,4);
-      ctx.fillStyle=actor.human?'#50e9ab':actor.guarding?'#69dcff':'#ff6950';
-      ctx.fillRect(left-span/2+5,top+depth/2-7,(span-10)*clamp(actor.health/(actor.maxHealth||1),0,1),4);
+      ctx.fillStyle='#0a0f10';ctx.fillRect(left-bw/2,top+depth/2-10,bw,7);
+      ctx.fillStyle=actor.team!==undefined&&actor.team===duel.playerTeam?(actor.human?'#4dc3ff':'#2f7bff'):'#ff3b30'; // 队友蓝血条，其他全红
+      ctx.fillRect(left-bw/2,top+depth/2-10,bw*frac,7);
+      ctx.fillStyle='#ffffff55';ctx.fillRect(left-bw/2,top+depth/2-10,bw*frac,2);
+      if(actor.shieldHp>0){ctx.fillStyle='#cfe9ff';ctx.fillRect(left-bw/2,top+depth/2-14,bw*clamp(actor.shieldHp/actor.maxHealth,0,1),3);}
     }
     function tag(item,text,hue,lift,range) {
       if(distanceTo(player,item)>range)return;
