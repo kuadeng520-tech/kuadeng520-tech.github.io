@@ -2073,6 +2073,28 @@
     floatText(player, `+${gain} 生命`, '#92ffc2', 23, 53);
   }
 
+  function settleSurrenderVote(force) {
+    const v = duel.surrenderVote; if (!v) return;
+    const pending = v.pending || 0;
+    if (!force && pending > 0 && v.yes <= v.no + pending && v.no < v.yes + pending) return; // 还没分胜负等票/超时
+    duel.surrenderVote = null;
+    if (v.yes > v.no) {
+      duel.surrendered = true;
+      lanSend({ t: 'surrenderDone', team: duel.playerTeam });
+      announce(`投降投票 ${v.yes} 同意 : ${v.no} 拒绝，同意多，本队投降`);
+      finishBattle(false); if (state === State.PAUSE) act('end');
+    } else announce(`投降投票 ${v.yes} 同意 : ${v.no} 拒绝，拒绝不少于同意，继续战斗！`);
+  }
+  function aiSurrenderVotes() {
+    // AI队友按局势投票：人头/等级/塔落后越多越同意投降
+    const my = allHeroes().filter(h => h.team === duel.playerTeam), foe = allHeroes().filter(h => h.team !== duel.playerTeam);
+    const avg = list => list.reduce((n, h) => n + h.level, 0) / Math.max(1, list.length);
+    const towersLost = duel.structures.filter(st => st.team === duel.playerTeam && !st.health).length;
+    const score = (duel.teamKills[duel.playerTeam] - duel.enemyKills) * 2 + (avg(my) - avg(foe)) * 3 - towersLost * 4;
+    let yes = 0, no = 0;
+    for (const ai of duel.allies) { if (score + (ai.index % 3) - 1 < -3) yes++; else no++; }
+    return { yes, no, score };
+  }
   function finishBattle(victory) {
     if (duel.finish) return;
     const mvp = allHeroes().slice().sort((a, b) => (b.kills - b.deaths) - (a.kills - a.deaths))[0];
@@ -3321,6 +3343,11 @@
       return;
     }
     if (duel.comboTime && --duel.comboTime === 0) duel.combo = 0;
+    if (duel.surrenderVote && duel.ticks >= duel.surrenderVote.until) {
+      duel.surrenderVote.no += duel.surrenderVote.pending || 0; // 超时未投算拒绝
+      duel.surrenderVote.pending = 0;
+      settleSurrenderVote(true);
+    }
     if (duel.messageTime) duel.messageTime--;
     const raid = duel.ticks >= RULES.raid && duel.ticks % RULES.raid < RULES.pursuit;
     if (raid && !duel.raid) announce('敌方英雄集结，正在追击你！');
@@ -4122,6 +4149,7 @@
     if(gear.length)label(ctx,`装备 ${gear.length} · ${gear.slice(-3).join(' ')}`,10,248,14,'#a8d8ff',600,'left',fontFamily,335);
     else if(buildNames.length)label(ctx,`流派：${buildNames.slice(-2).join(' · ')}`,10,248,15,'#ffd76a',800,'left',fontFamily,335);
     if(duel.combo>1&&!player.recall)label(ctx,`${duel.combo} 连击`,342,270,18,gold,900,'right');
+    if(duel.surrenderVote)label(ctx,`投降投票 同意 ${duel.surrenderVote.yes} : 拒绝 ${duel.surrenderVote.no}${duel.surrenderVote.pending?` · 待投 ${duel.surrenderVote.pending}`:''}`,10,308,16,'#ffb08a',900,'left',fontFamily,335);
     ctx.restore();
     local(ctx,width-245*scale,15*scale,scale);miniMap(ctx);
     label(ctx,lanPill.hidden?'◆ 营地 商商店 祭兽王 基基地':lanPill.textContent,113,176,14,ivory,700,'center',fontFamily,225);ctx.restore();
@@ -5900,8 +5928,9 @@
         add('surrenderNo', '拒绝 · 继续战斗', 'secondary', width / 2, height / 2 + 165 * scale, scale);
       } else {
         add(paused ? 'resume' : 'start', paused ? '继续战斗' : '再来一局', 'primary', width / 2, height / 2 + 67 * scale, scale * .93);
-        if (paused) add('surrender', '投降', 'secondary', width / 2, height / 2 + 165 * scale, scale);
-        else add('home', '返回主页', 'secondary', width / 2, height / 2 + 165 * scale, scale);
+        // 单机/个人竞技直接退出；只有团队联机才投降投票
+        if (paused && lan.mode !== 'single' && gameMode === 'team') add('surrender', '投降', 'secondary', width / 2, height / 2 + 165 * scale, scale);
+        else add('home', paused ? '退出游戏' : '返回主页', 'secondary', width / 2, height / 2 + 165 * scale, scale);
       }
     }
     const control = ui.control;
@@ -5921,7 +5950,7 @@
     [State.START]: { begin: State.PICK },
     [State.PICK]: { start: State.PLAY, home: State.START },
     [State.PLAY]: { pause: State.PAUSE, end: State.RESULT },
-    [State.PAUSE]: { resume: State.PLAY, end: State.RESULT },
+    [State.PAUSE]: { resume: State.PLAY, end: State.RESULT, home: State.START },
     [State.RESULT]: { start: State.PICK, home: State.START }
   };
 
@@ -6116,14 +6145,9 @@
     }
     if (msg.t === 'surrenderVote' && duel.surrenderVote && msg.team === duel.surrenderVote.team) {
       if (msg.yes) duel.surrenderVote.yes++; else duel.surrenderVote.no++;
-      announce(`投降投票：同意 ${duel.surrenderVote.yes} · 拒绝 ${duel.surrenderVote.no}`);
-      if (duel.surrenderVote.yes >= duel.surrenderVote.need) {
-        duel.surrenderVote = null; duel.surrendered = true;
-        lanSend({ t: 'surrenderDone', team: duel.playerTeam });
-        finishBattle(false); if (state === State.PAUSE) act('end');
-      } else if (duel.surrenderVote.no >= duel.surrenderVote.need) {
-        duel.surrenderVote = null; announce('投降被拒绝，继续战斗！');
-      }
+      duel.surrenderVote.pending = Math.max(0, (duel.surrenderVote.pending || 1) - 1);
+      announce(`投降投票：同意 ${duel.surrenderVote.yes} : 拒绝 ${duel.surrenderVote.no}，同意多就投降`);
+      settleSurrenderVote(false);
       return;
     }
     if (msg.t === 'surrenderDone') {
@@ -6654,14 +6678,16 @@
       const voting = duel.surrenderVoteAsk;
       duel.surrenderAsk = duel.surrenderVoteAsk = false;
       if (voting) { lanSend({ t: 'surrenderVote', yes: true, team: duel.playerTeam }); announce('已同意投降，等待投票结果'); action = 'resume'; }
-      else if (lan.mode === 'single' || !(lan.players || []).some(pl => pl.id !== lan.id && (pl.team ?? 1) === duel.playerTeam)) {
-        duel.surrendered = true; finishBattle(false); action = 'end';
-      } else {
-        const mates = (lan.players || []).filter(pl => (pl.team ?? 0) === duel.playerTeam).length || 2;
-        duel.surrenderVote = { yes: 1, no: 0, need: Math.floor(mates / 2) + 1, team: duel.playerTeam };
-        lanSend({ t: 'surrender', team: duel.playerTeam });
-        announce(`已发起投降投票（1/${mates}），队友确认过半才投降`);
+      else {
+        const ai = aiSurrenderVotes();
+        const humanMates = lan.mode === 'single' ? 0 :
+          (lan.players || []).filter(pl => pl.id !== lan.id && (pl.team ?? 1) === duel.playerTeam).length;
+        duel.surrenderVote = { yes: 1 + ai.yes, no: ai.no, pending: humanMates, team: duel.playerTeam, until: duel.ticks + 900 };
+        if (humanMates) lanSend({ t: 'surrender', team: duel.playerTeam });
+        announce(`投降投票：同意 ${duel.surrenderVote.yes} : 拒绝 ${duel.surrenderVote.no}${humanMates ? `，等 ${humanMates} 名队友投票（15秒超时算拒绝）` : ''}，同意多就投降`);
         action = 'resume';
+        settleSurrenderVote(false);
+        if (duel.finish) action = 'end';
       }
     }
     const next = transitions[state][action];
