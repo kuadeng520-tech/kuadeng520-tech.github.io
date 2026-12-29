@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <title>丛林肉搏竞技 · v2026.12.29-野外商店版</title>
+  <title>丛林肉搏竞技 · v2026.12.29-5v5界面修复版</title>
   <style>
     * { box-sizing: border-box; }
     html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #041713; }
@@ -71,14 +71,9 @@
 <canvas id="game" tabindex="0" aria-label="丛林肉搏竞技，按回车键开始战斗">请使用支持 Canvas 的浏览器打开游戏。</canvas>
 <div id="lobby">
   <div id="lobbyInfo">
-    <div class="desktopGuide"><strong>3D 视角</strong>　5v5大地图 左下我队右上敌队 兵线推塔拆基地或团队击杀15胜 · WASD 随镜头移动 · 鼠标锁定转视角 · 滚轮缩放 · G 切换画质<br>点击画面锁定鼠标转视角（Esc 释放）· 左键/J 攻击 · 右键/K 重击 · Q/E/R 技能(R大招5级) · T 回城 · 空格闪避 · Shift 格挡 · B 商店 · I 技能册 · F 祭坛</div>
-    <div class="mobileGuide"><strong>3D 视角</strong>　左摇杆移动 · 空白处拖动环视 · 双指缩放<br>近身自动攻击 · 点技能升级 · 点画质切档</div>
-    <small>丛林肉搏 v2026.12.29-野外商店版</small>
-  </div>
-  <div class="modes">
-    <button type="button" data-mode="single">单机模式</button>
-    <button type="button" data-mode="create">创建房间</button>
-    <button type="button" data-mode="join">加入房间</button>
+    <div class="desktopGuide">WASD 移动 · 鼠标转视角 · 左键攻击 · Q/E/R 技能 · T 回城 · B 野外商店</div>
+    <div class="mobileGuide">左摇杆移动 · 拖动环视 · 双指缩放</div>
+    <small>丛林肉搏 v2026.12.29-5v5界面修复版</small>
   </div>
   <div id="lobbyPanel"></div>
 </div>
@@ -142,7 +137,8 @@
   const STEP = 1 / CONFIG.fps;
   const MAX_STEPS = CONFIG.maxSteps;
   const State = Object.freeze({ START: 'start', PICK: 'pick', PLAY: 'play', PAUSE: 'pause', RESULT: 'result', BOOKS: 'books' });
-  let gameMode = 'team', teamSize = 5, mouseSens = 1, shakeOn = true;
+  let gameMode = 'team', teamSize = 5, // 团队固定一边5个, 房间最多10人
+ netIntent = 'single', mouseSens = 1, shakeOn = true;
   const LEVEL_CAP = 30;
 // 五职业各4名共20名: [名,职业,定位,三围,成长,生命,攻速,移速,主色,暗色,射程,被动[名,述,kind,val],主动[名,冷却秒,述,kind,参数],外观[身高,体宽,发型,肤色,武器,披风,肩甲,发色]]
   const HERO_RAW = [
@@ -1299,8 +1295,12 @@
 
   function selector() {
     const tall = width / height < 1.07;
-    const reserve = Math.max(84,height-lobbyEl.getBoundingClientRect().top+6);
-    const availH = Math.max(1, height - reserve);
+    // 选角时大厅 DOM 已 display:none，rect 为 0；不能据此预留整屏高度，
+    // 否则 availH 变成负数、选角 UI 会缩到顶部一个小点（5v5 点开始后只剩背景）。
+    const lobbyRect = lobbyEl.getBoundingClientRect();
+    const lobbyVisible = state === State.START && lobbyRect.height > 0 && lobbyRect.top > 0 && lobbyRect.top < height;
+    const reserve = lobbyVisible ? Math.max(84, height - lobbyRect.top + 6) : 18;
+    const availH = Math.max(240, height - reserve);
     const designH = tall ? 1470 : 1000;
     const scale = Math.min(width / (tall ? 620 : 1520), availH / designH);
     return { tall, scale, center: width / 2, top: Math.max(0, (availH - scale * designH) / 2) };
@@ -1308,7 +1308,7 @@
 
   function drawModeSelect(ctx) {
     const {scale,center,top,tall}=selector();
-    const bw=tall?300:360, by=top+(tall?560:520)*scale;
+    const bw=tall?300:360, by=top+(tall?500:455)*scale;
     const card=(across,down,span,depth,title,desc,active)=>{
       local(ctx,across,down,scale);
       bevel(ctx,-span/2,-depth/2,span,depth,16,active?'#14532dd9':'#071b18d9',active?gold:'#345348',active?3:1.5);
@@ -1316,20 +1316,20 @@
       label(ctx,desc,0,depth/2-26,16,'#cce5d5',500,'center',fontFamily,span-24);
       ctx.restore();
     };
-    card(center-(bw/2+14)*scale,by,bw,120,'个人竞技','单人刷野发育 · PK AI 英雄 · 击杀5或兽王胜',gameMode==='solo');
-    card(center+(bw/2+14)*scale,by,bw,120,'团队竞技','两基地兵线野区 · 推塔拆基地',gameMode==='team');
-    if(gameMode==='team'){
-      label(ctx,'每队人数（双方至少各1人，AI补满）',center,by+82*scale,17,'#cce5d5',700);
-      for(let n=1;n<=5;n++){
-        local(ctx,center+(n-3)*118*scale,by+118*scale,scale);
-        bevel(ctx,-52,-32,104,64,12,teamSize===n?'#14532dd9':'#071b18d9',teamSize===n?gold:'#345348',teamSize===n?3:1.5);
-        label(ctx,`${n}v${n}`,0,0,24,teamSize===n?gold:ivory,900);
-        ctx.restore();
-      }
-    }
-    local(ctx,center,by+(gameMode==='team'?238:150)*scale,scale);
-    bevel(ctx,-210,-48,420,96,20,'#7a5410e8',gold,3);
-    label(ctx,'▶ 开始游戏',0,0,36,'#fff3d1',900);
+    card(center-(bw/2+14)*scale,by,bw,110,'个人竞技','单人刷野发育 · PK AI 英雄',gameMode==='solo');
+    card(center+(bw/2+14)*scale,by,bw,110,'团队竞技','两基地兵线野区 · 推塔拆基地',gameMode==='team');
+    let rowY=by+104*scale;
+    label(ctx,gameMode==='team'?'团队竞技 · 房间最多10人，一边5个，双方各至少1人就能开始':'单机还是联机',center,rowY,17,'#cce5d5',700);
+    [['single','单机'],['create','联机开房'],['join','加入房间']].forEach(([id,text],i)=>{
+      local(ctx,center+(i-1)*212*scale,rowY+44*scale,scale);
+      const active=netIntent===id;
+      bevel(ctx,-98,-31,196,62,12,active?'#14532dd9':'#071b18d9',active?gold:'#345348',active?3:1.5);
+      label(ctx,text,0,0,23,active?gold:ivory,900);
+      ctx.restore();
+    });
+    local(ctx,center,rowY+132*scale,scale);
+    bevel(ctx,-210,-46,420,92,20,'#7a5410e8',gold,3);
+    label(ctx,netIntent==='create'?'▶ 开始游戏（创建房间）':netIntent==='join'?'▶ 开始游戏（输房间码）':'▶ 开始游戏',0,0,32,'#fff3d1',900);
     ctx.restore();
   }
   function drawStartArt(ctx) {
@@ -5786,6 +5786,14 @@
           bevel(screen,-30,-44,60,88,12,active?'#2c5c46':'#071f1bd9',gold,1.6);
           label(screen, dir < 0 ? '‹' : '›', 0, 0, 52, ivory, 900);
           screen.restore();
+        } else if (button.id === 'confirm' || button.id === 'home') {
+          // 确认出战/返回此前只有热区没有绘制，玩家看不见按钮
+          const w = button.halfWidth * 2, h = button.halfHeight * 2, primary = button.id === 'confirm';
+          local(screen, button.posX, button.posY, 1);
+          bevel(screen, -w / 2, -h / 2, w, h, Math.min(20, h / 2.4),
+            primary ? (active ? '#a8761c' : '#7a5410') : (active ? '#2c5c46' : '#071f1b'), gold, primary ? 3 : 1.6);
+          label(screen, primary ? '▶ 确认出战' : '‹ 返回', 0, 0, Math.max(16, h * .42), primary ? '#fff3d1' : ivory, 900);
+          screen.restore();
         }
         continue;
       }
@@ -5805,12 +5813,13 @@
     }
     if (state === State.START) {
       const {scale,center,top,tall}=selector();
-      const bw=tall?300:360, by=top+(tall?560:520)*scale;
-      area('mode:solo','个人竞技',center-(bw/2+14)*scale,by,bw*scale,120*scale);
-      area('mode:team','团队竞技',center+(bw/2+14)*scale,by,bw*scale,120*scale);
-      if(gameMode==='team')for(let n=1;n<=5;n++)
-        area(`size:${n}`,`${n}v${n}`,center+(n-3)*118*scale,by+118*scale,104*scale,64*scale);
-      area('begin','开始游戏',center,by+(gameMode==='team'?238:150)*scale,420*scale,96*scale);
+      const bw=tall?300:360, by=top+(tall?500:455)*scale;
+      area('mode:solo','个人竞技',center-(bw/2+14)*scale,by,bw*scale,110*scale);
+      area('mode:team','团队竞技',center+(bw/2+14)*scale,by,bw*scale,110*scale);
+      let rowY=by+104*scale;
+      [['single','单机'],['create','联机开房'],['join','加入房间']].forEach(([id,text],i)=>
+        area(`net:${id}`,text,center+(i-1)*212*scale,rowY+44*scale,196*scale,62*scale));
+      area('begin','开始游戏',center,rowY+132*scale,420*scale,92*scale);
     } else if (state === State.PICK) {
       const {scale,center,top,tall}=selector();
       const pageSize=tall?8:10, pages=Math.ceil(HEROES.length/pageSize);
@@ -5890,7 +5899,7 @@
   const lan = { socket: null, id: null, tick: 0, mode: 'single', role: null, status: 'idle',
     players: [], address: '', target: '', timer: null, joinInput: '',
     transport: null, roomCode: '', joinCode: '', pc: null, dc: null, signal: null, mqtt: null, myPeerId: '', peerDst: '', connId: '', presenceTimer: null,
-    pendingCandidates: [], errorMsg: '', manualInvite: '', manualAnswer: '', manualPaste: '', advOpen: false };
+    pendingCandidates: [], errorMsg: '', lobbyStarted: false, manualInvite: '', manualAnswer: '', manualPaste: '', advOpen: false };
   const lobbyEl = document.getElementById('lobby');
   const lobbyPanel = document.getElementById('lobbyPanel');
   const lanPill = document.getElementById('lanPill');
@@ -5902,6 +5911,17 @@
     const text = JSON.stringify({ ...data, from: lan.id });
     if (lan.dc && lan.dc.readyState === 'open') { try { lan.dc.send(text); } catch {} return; }
     if (lan.socket && lan.socket.readyState === 1) lan.socket.send(text);
+  }
+  const teamOf = pl => pl.team ?? (pl.id % 2 ? 0 : 1);
+  function teamListsHtml() {
+    const names = t => lan.players.filter(pl => teamOf(pl) === t)
+      .map(pl => `玩家${pl.id}${pl.id === lan.id ? '（你）' : ''}${pl.role === 'host' ? ' · 房主' : ''}`).join('、') || '暂无';
+    const slots = t => { const list = lan.players.filter(pl => teamOf(pl) === t);
+      return Array.from({length:5},(_,i)=>list[i]?`玩家${list[i].id}${list[i].id===lan.id?'（你）':''}${list[i].role==='host'?'·房主':''}`:'空位').join(' · '); };
+    return `<div class="small" style="font-size:14px">一队（${lan.players.filter(pl=>teamOf(pl)===0).length}/5）：<span class="players">${slots(0)}</span><br>二队（${lan.players.filter(pl=>teamOf(pl)===1).length}/5）：<span class="players">${slots(1)}</span><br>房间 ${lan.players.length}/10 人，真人不够 AI 补位</div>`;
+  }
+  function bothTeamsReady() {
+    return lan.players.some(pl => teamOf(pl) === 0) && lan.players.some(pl => teamOf(pl) === 1);
   }
   function playerListText() {
     if (!lan.players.length) return '暂无玩家';
@@ -5940,7 +5960,7 @@
     const me = lan.players.find(pl => pl.id === lan.id);
     if (me) { me.hero = index; me.heroAt = lan.heroAt; }
     if (lan.status === 'connected' || lan.status === 'waiting')
-      lanSend({ t: 'hello', role: lan.role, hero: chosenHero, heroAt: lan.heroAt });
+      lanSend({ t: 'hello', role: lan.role, team: lan.myTeam ?? (lan.role === 'host' ? 0 : 1), hero: chosenHero, heroAt: lan.heroAt });
     renderLobby();
     return true;
   }
@@ -5956,7 +5976,7 @@
     lan.heroAt = Date.now();
     const me = lan.players.find(pl => pl.id === lan.id);
     if (me) { me.hero = free; me.heroAt = lan.heroAt; }
-    lanSend({ t: 'hello', role: lan.role, hero: chosenHero, heroAt: lan.heroAt });
+    lanSend({ t: 'hello', role: lan.role, team: lan.myTeam ?? (lan.role === 'host' ? 0 : 1), hero: chosenHero, heroAt: lan.heroAt });
     renderLobby(`<span class="warn">${lost} 被队友先选了，已为你换成 ${HEROES[free].name}，可再自己改选。</span>`);
     if (duel && state === State.PLAY) notify(`${lost} 被队友先选，已换 ${HEROES[free].name}`);
   }
@@ -5971,11 +5991,11 @@
         html = `房间已创建，把这个地址发给同 WiFi 的朋友，他们浏览器打开就自动加入：<br>` +
           `<span class="addr">${esc(lan.address)}</span><button type="button" id="copyAddr">复制地址</button><br>` +
           `<span class="players">已加入 ${lan.players.length} 人：${playerListText()}</span><br>` +
-          (lan.players.length > 1 ? '朋友进来了！选英雄开始对打。' : '等待朋友加入… 你也可以先选英雄开局，朋友中途加入。');
+          (lan.players.length > 1 ? '朋友进来了！' : '等待朋友加入…');
       } else if (lan.status === 'waiting' || lan.status === 'connected') {
         html = `房间码<br><span class="roomcode">${esc(lan.roomCode)}</span><button type="button" id="copyCode">复制房间码</button><br>` +
           `<span class="players">${lan.players.length > 1 ? `已加入 ${lan.players.length} 人：${playerListText()}` : '等待朋友加入…'}</span><br>` +
-          (lan.players.length > 1 ? '朋友进来了！选英雄开始对打。' : '把房间码发给同 WiFi 的朋友，他点「加入房间」输码就行。你也可以先选英雄开局。') +
+          (lan.players.length > 1 ? '朋友进来了！' : '把房间码发给朋友，他选「加入房间」点开始游戏输码就行。') +
           advancedHtml('create');
       } else if (lan.status === 'connecting') html = '正在创建房间…';
       else html = `<span class="warn">${esc(lan.errorMsg || '创建房间失败。')}</span><br><button type="button" id="retryCreate">再试一次</button>` + advancedHtml('create');
@@ -5984,19 +6004,21 @@
         `<button type="button" id="joinBtn">加入</button>`;
       if (lan.status === 'connected') {
         html = `已加入房间${lan.roomCode ? ` <span class="addr">${esc(lan.roomCode)}</span>` : ''}<br>` +
-          `<span class="players">房间里 ${lan.players.length} 人：${playerListText()}</span><br>选英雄开始对打！`;
+          `<span class="players">房间里 ${lan.players.length} 人</span>`;
       } else if (lan.status === 'connecting') html = form + '<br>正在连接房间…';
       else if (lan.status === 'failed') html = form + `<br><span class="warn">${esc(lan.errorMsg || '连接失败。')}</span>` + advancedHtml('join');
       else html = '输入房主给你的房间码，点「加入」：<br>' + form + advancedHtml('join');
     }
     if ((lan.mode === 'create' && (lan.status === 'waiting' || lan.status === 'connected')) ||
         (lan.mode === 'join' && lan.status === 'connected')) {
-      html += `<div class="small">选好英雄，点下面「开始游戏」开局：</div>` +
-        `<div class="heroPick">` + HEROES.map((h, i) => {
-          const taken = takenHeroes().has(i);
-          return `<button type="button" data-hero="${i}" ${taken ? 'disabled' : ''} class="${i === chosenHero ? 'active' : ''}${taken ? ' taken' : ''}" title="${taken ? '已被队友选' : h.cls + ' · ' + h.passive.name}">${h.name}·${h.cls}${taken ? '（已选）' : ''}</button>`;
-        }).join('') + `</div><div class="small">自己选角色，先选先锁定，灰色的是队友已选不能重复。</div>` +
-        `<button type="button" class="startGame" id="startGame">▶ 开始游戏</button>`;
+      html += teamListsHtml() + `<div><button type="button" id="side0">去一队</button><button type="button" id="side1">去二队</button></div>`;
+      if (lan.role === 'host') {
+        const ready = bothTeamsReady();
+        html += `<button type="button" class="startGame" id="lobbyStart" ${ready ? '' : 'disabled style="opacity:.45"'}>▶ 开局选角色</button>` +
+          `<div class="small">${ready ? '双方队伍都有人了，点开局选角色。' : '等朋友加入二队，双方队伍都有人才能开局。'}</div>`;
+      } else {
+        html += `<div class="small">已进大厅，等房主点开局后选角色。</div>`;
+      }
     }
     if (extra) html += `<br>${extra}`;
     if (html) html = `<div class="roomTitle">${lan.mode==='create'?'创建房间':'加入房间'}</div><button type="button" class="closeLobby" id="closeLobby">关闭 ✕</button>` + html;
@@ -6029,7 +6051,7 @@
     if (lan.signal) { try { lan.signal.close(); } catch {} }
     if (lan.socket) { try { lan.socket.close(); } catch {} }
     Object.assign(lan, { socket: null, dc: null, pc: null, signal: null, mqtt: null, id: null, players: [],
-      status: 'idle', transport: null, roomCode: '', errorMsg: '', manualInvite: '', manualAnswer: '' });
+      status: 'idle', transport: null, roomCode: '', errorMsg: '', manualInvite: '', manualAnswer: '', lobbyStarted: false });
   }
   function handleNetMessage(msg) {
     if (msg.t === 'roster') {
@@ -6043,9 +6065,16 @@
     if (msg.t === 'hello') {
       let pl = lan.players.find(p => p.id === msg.from);
       if (!pl && msg.from !== undefined) { pl = { id: msg.from, role: msg.role }; lan.players.push(pl); }
-      if (pl && msg.hero !== undefined) { pl.hero = msg.hero; pl.heroAt = msg.heroAt || 0; }
+      if (pl) { if (msg.team !== undefined) pl.team = msg.team; if (msg.hero !== undefined) { pl.hero = msg.hero; pl.heroAt = msg.heroAt || 0; } }
       if (msg.hero === chosenHero) resolveHeroConflict(msg.heroAt || 0, msg.from);
       renderLobby(); return;
+    }
+    if (msg.t === 'lobbyStart') {
+      if (msg.gameMode) gameMode = msg.gameMode;
+      if (msg.teamSize) teamSize = msg.teamSize;
+      lan.lobbyStarted = true;
+      if (state === State.START) act('begin');
+      return;
     }
     if (!duel) return;
     if (msg.t === 'leave') {
@@ -6142,7 +6171,7 @@
           lan.id = msg.id; lan.status = 'connected';
           if (msg.ip) lan.address = `http://${msg.ip}:${msg.port || 8765}`;
           if (Array.isArray(msg.players)) lan.players = msg.players;
-          lan.heroAt = lan.heroAt || Date.now(); lanSend({ t: 'hello', role: lan.role, hero: chosenHero, heroAt: lan.heroAt });
+          lan.heroAt = lan.heroAt || Date.now(); lanSend({ t: 'hello', role: lan.role, team: lan.myTeam ?? (lan.role === 'host' ? 0 : 1), hero: chosenHero, heroAt: lan.heroAt });
           if (duel) notify(`局域网已连接 · 你是玩家${msg.id}，房间 ${lan.players.length} 人`);
           renderLobby(); return;
         }
@@ -6233,7 +6262,7 @@
       if(lan.dc!==channel || lan.status==='connected')return;
       clearTimeout(lan.timer);
       lan.status='connected';lan.errorMsg='';
-      lan.players=[{id:1,role:'host'},{id:2,role:'guest'}];
+      lan.players=[{id:1,role:'host',team:0},{id:2,role:'guest',team:1}];
       lan.players[lan.id-1].hero=chosenHero;
       lan.heroAt=lan.heroAt||Date.now(); lanSend({t:'hello',role:lan.role,hero:chosenHero,heroAt:lan.heroAt});
       renderLobby();
@@ -6280,6 +6309,7 @@
     for(const candidate of lan.pendingCandidates.splice(0))await pc.addIceCandidate(candidate).catch(()=>{});
   }
   async function hostOnOffer(msg) {
+    if (lan.players.length >= 10) { lan.errorMsg = '房间满 10 人了。'; renderLobby(); return; }
     if (lan.dc && lan.dc.readyState === 'open') return;
     lan.peerDst = msg.src; lan.connId = msg.payload?.connectionId || randToken();
     try {
@@ -6295,7 +6325,7 @@
     lanDisconnect();
     lan.transport = 'rtc'; lan.role = 'host'; lan.id = 1; lan.status = 'connecting';
     lan.roomCode = randomRoomCode(); lan.myPeerId = 'host';
-    lan.players = [{ id: 1, role: 'host', hero: chosenHero }];
+    lan.players = [{ id: 1, role: 'host', team: 0, hero: chosenHero }];
     renderLobby();
     if (!window.RTCPeerConnection) { lan.status = 'failed'; lan.errorMsg = '这个浏览器不支持直连，换 Chrome 或 Edge 试试。'; renderLobby(); return; }
     lan.mqtt = mqttConnect('clrb-host-' + randToken(), {
@@ -6374,7 +6404,7 @@
     lanDisconnect();
     if(!window.RTCPeerConnection){lan.status='failed';lan.errorMsg='浏览器不支持 WebRTC 直连';renderLobby();return;}
     lan.transport = 'manual'; lan.role = 'host'; lan.id = 1; lan.status = 'waiting'; lan.advOpen = true;
-    lan.players = [{ id: 1, role: 'host', hero: chosenHero }];
+    lan.players = [{ id: 1, role: 'host', team: 0, hero: chosenHero }];
     try{
       const pc = newPeerConnection(); lan.peerDst = null;
       bindDataChannel(pc.createDataChannel('game', { ordered: true }));
@@ -6410,7 +6440,7 @@
     catch { renderLobby('<span class="warn">应答码有问题，让朋友重新生成一份。</span>'); }
   }
   function setMode(mode) {
-    lan.mode = mode;
+    lan.mode = mode; netIntent = mode;
     if (mode === 'single') { lanDisconnect(); lan.role = null; renderLobby(); return; }
     if (mode === 'create') {
       const params = new URLSearchParams(location.search);
@@ -6430,7 +6460,7 @@
   }
   function lobbyCanStart() {
     if (lan.mode === 'single') return true;
-    if (lan.status === 'connected' || lan.status === 'waiting') return true;
+    if (lan.lobbyStarted && (lan.status === 'connected' || lan.status === 'waiting')) return true;
     renderLobby(lan.mode === 'create'
       ? '<span class="warn">先把房间创建成功，再选英雄。</span>'
       : '<span class="warn">先输入房间码点「加入」，连接成功再选英雄。</span>');
@@ -6438,7 +6468,7 @@
   }
   function lanStartGame() {
     if (lan.mode === 'single') { lanDisconnect(); return; }
-    if (lan.status === 'connected') { lan.heroAt = lan.heroAt || Date.now(); lanSend({ t: 'hello', role: lan.role, hero: chosenHero, heroAt: lan.heroAt }); }
+    if (lan.status === 'connected') { lan.heroAt = lan.heroAt || Date.now(); lanSend({ t: 'hello', role: lan.role, team: lan.myTeam ?? (lan.role === 'host' ? 0 : 1), hero: chosenHero, heroAt: lan.heroAt }); }
     else if (lan.transport === 'ws' && lan.target) lanConnectTo(lan.target, lan.role);
     syncLobbyVisibility();
   }
@@ -6450,12 +6480,22 @@
     const modeBtn = event.target.closest('[data-mode]');
     if (modeBtn) { unlockAudio(); setMode(modeBtn.dataset.mode); canvas.focus(); return; }
     const id = event.target.id;
-    if (id === 'closeLobby') { setMode('single'); canvas.focus(); return; }
+    if (id === 'closeLobby') { netIntent = 'single'; setMode('single'); buildButtons(); dirty = true; canvas.focus(); return; }
     const heroBtn = event.target.closest('[data-hero]');
     if (heroBtn) { pickHero(Number(heroBtn.dataset.hero)); return; }
-    if (id === 'startGame') {
-      if (takenHeroes().has(chosenHero)) { resolveHeroConflict(0, 0); return; }
-      act(state===State.PICK?'confirm':'begin'); canvas.focus(); return;
+    if (id === 'side0' || id === 'side1') {
+      const side = id === 'side1' ? 1 : 0;
+      if (lan.players.filter(pl => teamOf(pl) === side && pl.id !== lan.id).length >= 5) { renderLobby('<span class="warn">这边满 5 个了。</span>'); return; }
+      const me = lan.players.find(pl => pl.id === lan.id); if (me) me.team = side;
+      lan.myTeam = side;
+      lanSend({ t: 'hello', role: lan.role, team: side, hero: chosenHero, heroAt: lan.heroAt || Date.now() });
+      renderLobby(); return;
+    }
+    if (id === 'lobbyStart') {
+      if (!bothTeamsReady()) { renderLobby('<span class="warn">双方队伍都有人才能开局。</span>'); return; }
+      lan.lobbyStarted = true;
+      lanSend({ t: 'lobbyStart', gameMode, teamSize });
+      act('begin'); canvas.focus(); return;
     }
     if (id === 'joinBtn') {
       const code = (document.getElementById('joinCode')?.value || lan.joinCode || '').trim().toUpperCase();
@@ -6511,6 +6551,13 @@
     if(action==='quality' && state===State.PLAY)return setQuality((quality+1)%3);
     if(action.startsWith('mode:') && state===State.START){gameMode=action.slice(5);buildButtons();dirty=true;renderBackground();return;}
     if(action.startsWith('size:') && state===State.START){teamSize=Number(action.slice(5));buildButtons();dirty=true;return;}
+    if(action.startsWith('net:') && state===State.START){netIntent=action.slice(4);buildButtons();dirty=true;return;}
+    if(action==='begin' && state===State.START && !lan.lobbyStarted){
+      if(netIntent==='create' && lan.mode!=='create'){setMode('create');return;}
+      if(netIntent==='join' && lan.mode!=='join'){setMode('join');return;}
+      if(netIntent!=='single' && lan.mode===netIntent && lan.status!=='connected' && lan.status!=='waiting'){renderLobby();return;}
+      if(netIntent!=='single' && !lan.lobbyStarted){renderLobby('<span class="warn">先在大厅等双方队伍有人，房主点开局选角色。</span>');return;}
+    }
     if(action==='confirm' && state===State.PICK){if(!lobbyCanStart())return;action='start';}
     if(action.startsWith('page:') && state===State.PICK){
       const pageSize=width/height<1.07?8:10, pages=Math.ceil(HEROES.length/pageSize);
