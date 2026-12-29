@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <title>丛林肉搏竞技 · v2026.12.29-5v5界面修复版</title>
+  <title>权 · v2026.12.29-5v5界面修复版</title>
   <style>
     * { box-sizing: border-box; }
     html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #041713; }
@@ -68,12 +68,12 @@
 </head>
 <body>
 <canvas id="jungle3d" hidden aria-hidden="true"></canvas>
-<canvas id="game" tabindex="0" aria-label="丛林肉搏竞技，按回车键开始战斗">请使用支持 Canvas 的浏览器打开游戏。</canvas>
+<canvas id="game" tabindex="0" aria-label="权，按回车键开始战斗">请使用支持 Canvas 的浏览器打开游戏。</canvas>
 <div id="lobby">
   <div id="lobbyInfo">
     <div class="desktopGuide">WASD 移动 · 鼠标转视角 · 左键攻击 · Q/E/R 技能 · T 回城 · B 野外商店</div>
     <div class="mobileGuide">左摇杆移动 · 拖动环视 · 双指缩放</div>
-    <small>丛林肉搏 v2026.12.29-5v5界面修复版</small>
+    <small>权 v2026.12.29-5v5界面修复版</small>
   </div>
   <div id="lobbyPanel"></div>
 </div>
@@ -1340,8 +1340,11 @@
     local(ctx, 0, 77, .64);
     crest(ctx);
     ctx.restore();
-    local(ctx, 0, 186, tall ? .72 : .88);
-    gameTitle(ctx);
+    local(ctx, 0, 186, 1);
+    ctx.shadowColor = '#001612'; ctx.shadowBlur = 18;
+    label(ctx, '权', 0, 0, tall ? 150 : 168, '#ffe9a8', 900, 'center', '"STKaiti","KaiTi","Microsoft YaHei",serif');
+    ctx.shadowBlur = 0;
+    label(ctx, '丛林打怪发育 · 团队决战', 0, tall ? 96 : 104, 22, '#ffdc92', 800);
     ctx.restore();
     ctx.shadowColor = '#001612';
     ctx.shadowBlur = 5;
@@ -6530,7 +6533,7 @@
   })();
 
   const descriptions = {
-    [State.START]: '丛林肉搏竞技，选择个人竞技或团队竞技，点开始游戏选角色。',
+    [State.START]: '权，选择个人竞技或团队竞技，点开始游戏选角色。',
     [State.PICK]: '选择英雄，组队不能重复选，确认出战。',
     [State.PLAY]: '游玩中，按 Esc 暂停。WASD 或方向键移动，拖拽或 Q/E 转镜头，滚轮缩放，J 或左键轻击，K 或右键重击，空格闪避，Shift 格挡，G 画质，H 动态阴影。',
     [State.PAUSE]: '战斗暂停，按回车键继续，或用方向键选择结束本局。',
