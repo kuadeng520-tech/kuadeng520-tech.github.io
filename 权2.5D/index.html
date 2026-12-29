@@ -73,7 +73,7 @@
   <div id="lobbyInfo">
     <div class="desktopGuide">WASD/右键移动 · 鼠标瞄准 · 左键攻击 · Q/E/R 技能 · T 回城 · B 野外商店</div>
     <div class="mobileGuide">左摇杆移动 · 拖动环视 · 双指缩放</div>
-    <small>权 v2026.12.29-2.5D版</small>
+    <small>权 v2026.12.29-2.5D镜头居中版</small>
   </div>
   <div id="lobbyPanel"></div>
 </div>
@@ -1629,12 +1629,19 @@
 
   function followPlayer() {
     const { scale } = view;
-    const limitX = Math.max(0, (MAP.width - width / scale) / 2);
-    const limitY = Math.max(0, (MAP.height - height / scale) / 2);
-    view.cameraX = clamp(duel.player.posX, -limitX, limitX);
-    view.cameraY = clamp(duel.player.posY, -limitY, limitY);
+    // 玩家始终屏幕正中间：镜头目标就是玩家脚下锚点，不做地图边缘钳制（边缘背景绘制时钳制+底色填充，不露黑边）
+    const targetX = duel.player.posX, targetY = duel.player.posY;
+    if (view.cameraX === undefined || Math.hypot(targetX - view.cameraX, targetY - view.cameraY) > 700) {
+      view.cameraX = targetX; view.cameraY = targetY; // 开局/复活/传送直接居中，不滑过去
+    } else {
+      // 平滑跟随但跟得紧：移动时滞后只有几像素，停下立刻回正中间
+      view.cameraX += (targetX - view.cameraX) * .45;
+      view.cameraY += (targetY - view.cameraY) * .45;
+      if (Math.abs(targetX - view.cameraX) < .05) view.cameraX = targetX;
+      if (Math.abs(targetY - view.cameraY) < .05) view.cameraY = targetY;
+    }
     view.centerX = width / 2 - view.cameraX * scale;
-    view.centerY = height / 2 - view.cameraY * scale;
+    view.centerY = height / 2 - view.cameraY * scale * SQUASH; // 纵轴压缩必须乘SQUASH，否则人偏到屏幕上/下边
   }
 
   function visible(item) {
@@ -2691,8 +2698,8 @@
         actor.facing = yaw;
         if (target && angleGap(yaw, directionTo(actor, target)) > .42) target = null;
       } else if (input.aim && !input.commands.length) {
-        const deltaX = input.aim.posX - view.centerX - actor.posX * view.scale;
-        const deltaY = (input.aim.posY - view.centerY) / SQUASH - actor.posY * view.scale;
+        const deltaX = (input.aim.posX - view.centerX) / view.scale - actor.posX;
+        const deltaY = (input.aim.posY - view.centerY) / (view.scale * SQUASH) - actor.posY;
         if (Math.hypot(deltaX, deltaY) > 3) actor.facing = Math.atan2(deltaY, deltaX);
       } else if (target) actor.facing = directionTo(actor, target);
       else if (moveX || moveY) actor.facing = Math.atan2(moveY, moveX);
@@ -4111,7 +4118,7 @@
       }
       return;
     }
-    const posY = Math.max(actor.posY - 99 * actor.scale, (26 - view.centerY) / view.scale);
+    const posY = Math.max(actor.posY - 99 * actor.scale, (26 - view.centerY) / (view.scale * SQUASH));
     const span = 63 * actor.scale, hue = actor.stats.hue;
     local(ctx, actor.posX, posY);
     bevel(ctx, -span / 2 - 2, -6, span + 4, 12, 3, '#231514', '#0a1411', 1.5);
@@ -4205,7 +4212,7 @@
     for (const pop of duel.texts) {
       const size = pop.size * (1 + .27 * Math.max(0, 1 - (pop.duration - pop.life) / 8));
       if(!visible(pop)) continue;
-      const level = Math.max(pop.posY - 27, (55 - view.centerY) / view.scale);
+      const level = Math.max(pop.posY - 27, (55 - view.centerY) / (view.scale * SQUASH));
       ctx.globalAlpha = Math.min(1, pop.life / 12);
       ctx.font = `900 ${size}px ${fontFamily}`;
       ctx.textBaseline = 'middle';
@@ -4598,7 +4605,7 @@
     }
     if (duel.directionTime) {
       const pos=jungle && project3D([player.posX,floorHeight(player.posX,player.posY)+60,player.posY]);
-      local(ctx, pos?pos.left:view.centerX+player.posX*view.scale, pos?pos.top:view.centerY+(player.posY-12)*view.scale,
+      local(ctx, pos?pos.left:view.centerX+player.posX*view.scale, pos?pos.top:view.centerY+(player.posY-12)*view.scale*SQUASH,
         view.scale, view.scale, duel.damageAngle-(jungle?orbit.yaw+Math.PI/2:0));
       ctx.globalAlpha = Math.min(1, duel.directionTime / 14);
       paint(ctx, 'M81 -34 L105 0 L81 34 L89 0Z', '#ff482e', '#420e0a', 3);
@@ -6142,8 +6149,19 @@
     }
     if (state===State.START||state===State.PICK) screen.drawImage(scenery, offsetX, offsetY);
     else if (jungle) screen.clearRect(0,0,canvas.width,canvas.height);
-    else screen.drawImage(scenery, MAP.width/2+view.cameraX-width/(2*view.scale),MAP.height/2+view.cameraY-height/(2*view.scale*SQUASH),
-      width/view.scale,height/(view.scale*SQUASH),offsetX,offsetY,canvas.width,canvas.height);
+    else {
+      // 地图边缘：背景源矩形钳制在地图内，超出部分填丛林底色，玩家仍居中不偏、不露黑边
+      screen.fillStyle = '#183d2e';
+      screen.fillRect(0, 0, canvas.width, canvas.height);
+      const srcW = width / view.scale, srcH = height / (view.scale * SQUASH);
+      const srcX = MAP.width / 2 + view.cameraX - srcW / 2, srcY = MAP.height / 2 + view.cameraY - srcH / 2;
+      const clipX = Math.max(0, srcX), clipY = Math.max(0, srcY);
+      const clipR = Math.min(MAP.width, srcX + srcW), clipB = Math.min(MAP.height, srcY + srcH);
+      if (clipR > clipX && clipB > clipY)
+        screen.drawImage(scenery, clipX, clipY, clipR - clipX, clipB - clipY,
+          offsetX + (clipX - srcX) / srcW * canvas.width, offsetY + (clipY - srcY) / srcH * canvas.height,
+          (clipR - clipX) / srcW * canvas.width, (clipB - clipY) / srcH * canvas.height);
+    }
     screen.setTransform(ratio, 0, 0, ratio, offsetX, offsetY);
     screen.lineJoin = 'round';
     if (state === State.START||state === State.PICK) drawAmbience(screen);
