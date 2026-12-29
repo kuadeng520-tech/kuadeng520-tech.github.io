@@ -11,7 +11,7 @@
     #jungle3d, #game { position: absolute; inset: 0; }
     #jungle3d { pointer-events: none; }
     #jungle3d[hidden] { display: none; }
-    #lobby { position: fixed; bottom: max(8px,env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 7px; left: 0; right: 0; margin: auto; z-index: 10; width: min(880px, 96vw);
+    #lobby { pointer-events: none; position: fixed; bottom: max(8px,env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 7px; left: 0; right: 0; margin: auto; z-index: 10; width: min(880px, 96vw);
       font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif; color: #fff2d0; text-align: center; }
     #lobbyInfo { font-size: clamp(12px,1.48vh,15px); line-height: 1.55; color: #d8e4d3; text-shadow: 0 1px 4px #000; pointer-events: none; }
     #lobbyInfo strong { color: #f7d492; }
@@ -32,7 +32,7 @@
       box-shadow: 0 3px 10px rgba(0,0,0,.45); }
     #lobby button:hover { border-color: #ffe9a8; }
     #lobby button.active { background: linear-gradient(180deg, #8a5a1d, #5c3a10); border-color: #ffe9a8; color: #fff8e2; }
-    #lobbyPanel { position: fixed; left: 50%; top: 50%; transform: translate(-50%,-50%); z-index: 30;
+    #lobbyPanel { pointer-events: auto; position: fixed; left: 50%; top: 50%; transform: translate(-50%,-50%); z-index: 30;
       width: min(560px, 92vw); max-height: 84vh; overflow-y: auto; padding: 18px 20px 16px; border: 1.5px solid #b4965a; border-radius: 14px;
       background: linear-gradient(180deg, rgba(17,59,48,.98), rgba(6,31,25,.98));
       box-shadow: 0 0 0 100vmax rgba(0,8,6,.62), 0 6px 22px rgba(0,0,0,.55);
@@ -73,7 +73,7 @@
   <div id="lobbyInfo">
     <div class="desktopGuide">WASD 移动 · 鼠标转视角 · 左键攻击 · Q/E/R 技能 · T 回城 · B 野外商店</div>
     <div class="mobileGuide">左摇杆移动 · 拖动环视 · 双指缩放</div>
-    <small>权 v2026.12.29-准星野怪技能版</small>
+    <small>权 v2026.12.29-点击修复版</small>
   </div>
   <div id="lobbyPanel"></div>
 </div>
@@ -293,9 +293,10 @@
   let buttons = [], hover = '', pressed = '', focus = '';
   let duel, view;
   const keys = new Set();
-  const input = { aim: null, commands: [], guardEdge: false };
+  const input = { aim: null, commands: [], guardEdge: false, mouseHeld: null };
   const touch = { pointers: new Map(), stickX: 0, stickY: 0, stickId: null, guarding: false };
-  let touchMode = !!window.matchMedia?.('(pointer: coarse)').matches || (window.navigator?.maxTouchPoints || 0) > 0;
+  let touchMode = !!window.matchMedia?.('(pointer: coarse)').matches; // 触屏笔记本 maxTouchPoints>0 不能误判，否则鼠标永远锁不上
+  let lastPointerType = touchMode ? 'touch' : 'mouse';
   const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
   const radians = degrees => degrees * Math.PI / 180;
   const distanceTo = (actor, target) => Math.hypot(target.posX - actor.posX, target.posY - actor.posY);
@@ -2145,6 +2146,7 @@
     touch.stickId = null;
     touch.guarding = false;
     input.commands.length = 0;
+    input.mouseHeld = null;
     input.guardEdge = false;
     input.aim = null;
   }
@@ -6322,7 +6324,7 @@
   function syncLobbyVisibility() {
     const inStart = state === State.START;
     lobbyEl.style.display = inStart ? '' : 'none';
-    canvas.style.pointerEvents=inStart && lobbyPanel.childElementCount?'none':'';
+    canvas.style.pointerEvents=''; // 面板本身可点即可，禁用画布会让开始按钮点了没反应
     const showPill = !inStart && (lan.status === 'connected' || lan.status === 'waiting') && lan.mode !== 'single';
     lanPill.hidden = !showPill;
     if (showPill) lanPill.textContent = lan.roomCode
@@ -6767,9 +6769,11 @@
   function lobbyCanStart() {
     if (lan.mode === 'single') return true;
     if (lan.lobbyStarted && (lan.status === 'connected' || lan.status === 'waiting')) return true;
+    if (state === State.PICK) { state = State.START; duel = null; pickEndsAt = 0; }
     renderLobby(lan.mode === 'create'
       ? '<span class="warn">先把房间创建成功，再选英雄。</span>'
       : '<span class="warn">先输入房间码点「加入」，连接成功再选英雄。</span>');
+    buildButtons(); dirty = true;
     return false;
   }
   function lanStartGame() {
@@ -6866,6 +6870,7 @@
     if(action.startsWith('mode:') && state===State.START){gameMode=action.slice(5);buildButtons();dirty=true;renderBackground();return;}
     if(action.startsWith('size:') && state===State.START){teamSize=Number(action.slice(5));buildButtons();dirty=true;return;}
     if(action.startsWith('net:') && state===State.START){netIntent=action.slice(4);buildButtons();dirty=true;return;}
+    if(action==='begin' && state===State.START && netIntent==='single' && lan.mode!=='single'){lanDisconnect();lan.mode='single';}
     if(action==='begin' && state===State.START && !lan.lobbyStarted){
       if(netIntent==='create' && lan.mode!=='create'){setMode('create');return;}
       if(netIntent==='join' && lan.mode!=='join'){setMode('join');return;}
@@ -6962,8 +6967,15 @@ if(action.startsWith('page:') && state===State.PICK){return;} // 一面20个不�
   }
 
   function hitTest(event) {
-    return buttons.find(button => Math.abs(button.posX - event.clientX) <= button.halfWidth &&
-      Math.abs(button.posY - event.clientY) <= button.halfHeight);
+    let best = null, bestScore = Infinity;
+    for (const button of buttons) {
+      const dx = Math.abs(button.posX - event.clientX), dy = Math.abs(button.posY - event.clientY);
+      if (dx <= button.halfWidth + 6 && dy <= button.halfHeight + 6) {
+        const score = (dx / (button.halfWidth + 6)) ** 2 + (dy / (button.halfHeight + 6)) ** 2;
+        if (score <= bestScore) { bestScore = score; best = button; }
+      }
+    }
+    return best;
   }
 
   function dragStick(event) {
@@ -6987,12 +6999,14 @@ if(action.startsWith('page:') && state===State.PICK){return;} // 一面20个不�
 
   let pointerLocked = false;
   function lockPointer() {
-    if (state !== State.PLAY || !jungle || touchMode || pointerLocked) return;
+    if (state !== State.PLAY || !jungle || lastPointerType === 'touch' || pointerLocked) return;
     try {
-      const req = canvas.requestPointerLock?.({ unadjustedMovement: true }) || canvas.requestPointerLock?.();
+      const req = canvas.requestPointerLock?.({ unadjustedMovement: true });
       if (req?.catch) req.catch(() => { try { canvas.requestPointerLock?.(); } catch {} });
+      else if (!req && !document.pointerLockElement) canvas.requestPointerLock?.();
     } catch { try { canvas.requestPointerLock?.(); } catch {} }
   }
+  document.addEventListener('pointerlockerror', () => { if (state === State.PLAY && duel) notify('点一下画面锁定鼠标转视角，左键攻击'); });
   function unlockPointer() {
     if (document.pointerLockElement === canvas) document.exitPointerLock?.();
   }
@@ -7069,6 +7083,8 @@ if(action.startsWith('page:') && state===State.PICK){return;} // 一面20个不�
   canvas.addEventListener('contextmenu', event => event.preventDefault());
   canvas.addEventListener('pointerdown', event => {
     unlockAudio();
+    lastPointerType = event.pointerType || 'mouse';
+    canvas.focus();
     if(event.pointerType==='touch' && state===State.PLAY && !hitTest(event)){
       const {stick,pads}=ui.gamepad;
       const inside=item=>Math.hypot(event.clientX-item.posX,event.clientY-item.posY)<=item.radius*1.15;
@@ -7087,9 +7103,12 @@ if(action.startsWith('page:') && state===State.PICK){return;} // 一面20个不�
     focus = '';
     if (state === State.PLAY && !button) {
       if (jungle && event.pointerType === 'mouse') {
-        if (!pointerLocked) { lockPointer(); return captureOrbit(event); }
         event.preventDefault();
-        queueAction(event.button === 0 ? 'light' : 'heavy');
+        // 首次点击：锁定鼠标和出招一起做，不再只锁定不攻击；稍有移动也不吞招
+        if (!pointerLocked) lockPointer();
+        input.mouseHeld = event.button === 0 ? 'light' : 'heavy';
+        queueAction(input.mouseHeld);
+        if (!pointerLocked) captureOrbit(event); // 锁定失败时拖拽仍可转视角
         return;
       }
       if (jungle) return captureOrbit(event);
@@ -7101,16 +7120,18 @@ if(action.startsWith('page:') && state===State.PICK){return;} // 一面20个不�
     if (event.button !== 0) return;
     updateHover(button);
     if (!button) return;
-    pressed = button.id;
-    canvas.setPointerCapture(event.pointerId);
+    // 按钮按下即触发：开始/确认/QER 图标不用等抬起，稍滑出热区也不吞点击
+    pressed = '';
+    event.preventDefault();
+    act(button.id);
   });
   canvas.addEventListener('pointerup', event => {
+    input.mouseHeld = null;
     if(releasePad(event))return;
     const point = orbit.pointers.get(event.pointerId);
     if (point) {
       orbit.pointers.delete(event.pointerId);
-      if (!point.dragged && !point.touch && !hitTest(event)) queueAction(point.button === 2 ? 'heavy' : 'light');
-      return;
+      return; // 鼠标按下时已出招，抬起不重复
     }
     if (!event.isPrimary || event.button !== 0) return;
     const button = hitTest(event);
@@ -7120,6 +7141,7 @@ if(action.startsWith('page:') && state===State.PICK){return;} // 一面20个不�
     if (button && button.id === action) act(action);
   });
   canvas.addEventListener('pointercancel', event => {
+    input.mouseHeld = null;
     orbit.pointers.delete(event.pointerId);
     if(releasePad(event))return;
     pressed = '';
@@ -7229,7 +7251,8 @@ if(action.startsWith('page:') && state===State.PICK){return;} // 一面20个不�
     canvas.width = scenery.width = Math.max(1, Math.round(width * ratio));
     canvas.height = scenery.height = Math.max(1, Math.round(height * ratio));
     ui = layout();
-    renderBackground();
+    buildButtons();
+    try { renderBackground(); } catch (error) { console.error('背景绘制失败', error); }
     if (duel) fitCombatView();
     buildButtons();
     resizeNeeded = false;
@@ -7242,6 +7265,8 @@ if(action.startsWith('page:') && state===State.PICK){return;} // 一面20个不�
 
   function fixedUpdate() {
     if (state === State.PLAY) {
+      if (input.mouseHeld && duel && !duel.finish && duel.player.health && !duel.player.attack && !input.commands.length)
+        queueAction(input.mouseHeld);
       if (!duel.finish) elapsedTicks++;
       updateDuel();
       if(jungle)smoothCamera();
