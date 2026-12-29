@@ -71,9 +71,9 @@
 <canvas id="game" tabindex="0" aria-label="权，按回车键开始战斗">请使用支持 Canvas 的浏览器打开游戏。</canvas>
 <div id="lobby">
   <div id="lobbyInfo">
-    <div class="desktopGuide">WASD/右键移动 · 鼠标瞄准 · 左键攻击 · Q/E/R 技能 · T 回城 · B 野外商店</div>
+    <div class="desktopGuide">右键点地板走路 · 点人/野怪攻击 · A 攻击 · Q/W/E/R 四技能 · 点商店选取</div>
     <div class="mobileGuide">左摇杆移动 · 拖动环视 · 双指缩放</div>
-    <small>权 v2026.12.29-2.5D引导文案版</small>
+    <small>权 v2026.12.29-2.5D操作版</small>
   </div>
   <div id="lobbyPanel"></div>
 </div>
@@ -153,12 +153,12 @@
   try { cheatOn = localStorage.getItem('quan-cheatsheet') !== '0'; } catch {}
   function saveCheat(){ try { localStorage.setItem('quan-cheatsheet', cheatOn ? '1' : '0'); } catch {} dirty = true; }
   const TUTORIAL_STEPS = [
-    ['第 1 步 · 鼠标瞄准', '移动鼠标，准星跟到哪就朝哪打。WASD 走路，左键攻击。'],
-    ['第 2 步 · 走路', '按 W A S D 走几步。先去野区打野怪发育，别一上来就打人。'],
-    ['第 3 步 · 打野怪', '准星对准野怪，按左键打它。右键点地移动，空格是闪避翻滚（只有闪避扣体力）。'],
-    ['第 4 步 · 放技能', '按 Q 放技能。E 技能 3 级解锁，R 大招 5 级解锁，图标在屏幕下方。'],
+    ['第 1 步 · 右键走路', '右键点地板走路，点人物或者野怪是攻击，点商店是选取。'],
+    ['第 2 步 · 走路', '右键点地板走几步。先去野区打野怪发育，别一上来就打人。'],
+    ['第 3 步 · 打野怪', '右键点野怪锁定攻击，键盘 A 键也是攻击。空格闪避翻滚（只有闪避扣体力）。'],
+    ['第 4 步 · 放技能', 'Q W E R 是 4 个技能：Q 1级、W 3级、E 5级、R 大招 6级解锁。'],
     ['第 5 步 · 升级捡技能书', '继续打野怪升到 2 级。野怪会掉技能书，走过去就能拾取变强。'],
-    ['第 6 步 · 野外商店买装备', '去小地图标「商」的野外商店，靠近后按 B，买装备和技能书。基地只能回血，不能买东西。'],
+    ['第 6 步 · 野外商店买装备', '点小地图标「商」的野外商店选取，走近自动打开买装备。基地只能回血。'],
     ['第 7 步 · 4 分钟大 Boss', '开局 4 分钟，地图中央刷大 Boss。发育好了再去打，打赢全队得金币经验和传说技能书。'],
     ['第 8 步 · 15 分钟决战', '15 分钟全员进中央竞技场决战，不能复活。团灭对方，或打赢终极 Boss，就胜利！']
   ];
@@ -346,7 +346,7 @@
   let buttons = [], hover = '', pressed = '', focus = '';
   let duel, view;
   const keys = new Set();
-  const input = { aim: null, commands: [], guardEdge: false, mouseHeld: null };
+  const input = { aim: null, commands: [], guardEdge: false, mouseHeld: null, moveTarget: null, attackTarget: null, attackMove: false, pendingShop: null };
   const touch = { pointers: new Map(), stickX: 0, stickY: 0, stickId: null, guarding: false };
   let touchMode = !!window.matchMedia?.('(pointer: coarse)').matches; // 触屏笔记本 maxTouchPoints>0 不能误判，否则鼠标永远锁不上
   let lastPointerType = touchMode ? 'touch' : 'mouse';
@@ -1778,7 +1778,7 @@
   function prepareHero(actor, index) {
     Object.assign(actor, { hero: HEROES[index], heroIndex: index, level: 1, xp: 0, gold: 110, wood: 0, stars: 0, swap: 0,
       slots: Array(6).fill(null), learned: {}, gear: [], builds: {}, regenBank: 0, lastHurt: -300, kills: 0, deaths: 0, revive: 0,
-      skillCd: 0, cdQ: 0, cdE: 0, recall: 0, exposed: 0, shieldHp: 0, shieldGenAt: 0, buffTime: 0, buffDmg: 0, buffSpeed: 0 });
+      skillCd: 0, cdQ: 0, cdW: 0, cdE: 0, recall: 0, exposed: 0, shieldHp: 0, shieldGenAt: 0, buffTime: 0, buffDmg: 0, buffSpeed: 0 });
     refreshStats(actor);
     const look = actor.hero.look;
     actor.material = { ...(costumes[actor.type] || costumes.player), cloth: actor.hero.dark, trim: actor.hero.color,
@@ -2209,19 +2209,19 @@
     input.commands.length = 0;
     input.mouseHeld = null;
     input.guardEdge = false;
-    input.aim = null;
+    input.aim = null; input.moveTarget = null; input.attackTarget = null; input.attackMove = false; input.pendingShop = null;
   }
 
   function queueAction(kind) {
     if (state !== State.PLAY || duel.finish || !duel.player.health) return;
     const actor = duel.player;
-    if (kind === 'skillQ' || kind === 'skillE' || kind === 'skill') {
+    if (kind === 'skillQ' || kind === 'skillW' || kind === 'skillE' || kind === 'skill') {
       const slot = kind === 'skill' ? 'R' : kind.slice(-1);
-      const need = slot === 'Q' ? 1 : slot === 'E' ? 3 : 5;
+      const need = { Q: 1, W: 3, E: 5, R: 6 }[slot];
       if (actor.level < need) { notify(`${slot} 技能「${skillName(actor.hero, slot)}」${need} 级解锁，现在 ${actor.level} 级，先打野升级`); sound('swing'); return; }
-      const cd = slot === 'Q' ? actor.cdQ : slot === 'E' ? actor.cdE : actor.skillCd;
+      const cd = slot === 'Q' ? actor.cdQ : slot === 'W' ? actor.cdW : slot === 'E' ? actor.cdE : actor.skillCd;
       if (cd > 0) { notify(`${slot} 技能「${skillName(actor.hero, slot)}」冷却中，还剩 ${Math.ceil(cd / 60)} 秒`); return; }
-      // 技能指令优先且保留2秒：普攻/按住左键期间按QER不能被13帧TTL吞掉静默
+      // 技能指令优先且保留2秒：普攻/按住左键期间按QWER不能被13帧TTL吞掉静默
       input.commands = input.commands.filter(command => !command.kind.startsWith('skill'));
       input.commands.unshift({ kind, ttl: 120 });
       return;
@@ -2364,7 +2364,7 @@
   }
 
   const timers = ['stun', 'flash', 'cooldown', 'perfect', 'retry', 'counter', 'broken', 'notice', 'regenDelay', 'chainTime', 'guardTime',
-    'protection', 'evade', 'evadeCooldown', 'riposte', 'wait', 'skillCd', 'cdQ', 'cdE', 'exposed'];
+    'protection', 'evade', 'evadeCooldown', 'riposte', 'wait', 'skillCd', 'cdQ', 'cdW', 'cdE', 'exposed'];
   function tickActor(actor) {
     if (actor.castFx && --actor.castFx.life <= 0) actor.castFx = null;
     if (actor.haste) actor.smoothHaste += (actor.haste - actor.smoothHaste) * .08;
@@ -2512,27 +2512,28 @@
   }
   const Q_NAMES = { '坦克':'震地击', '战士':'裂斩', '射手':'穿云箭', '法师':'法球术', '辅助':'治愈光' };
   const E_NAMES = { '坦克':'坚壁', '战士':'突进', '射手':'翻滚', '法师':'闪烁', '辅助':'护佑' };
-  // 每名英雄 Q/E 专属名（R 为英雄主动），20 人各不相同
+  const W_NAMES = { '坦克':'震环', '战士':'旋斩', '射手':'散射', '法师':'爆裂', '辅助':'光环' };
+  // 每名英雄 Q/W/E 专属名（R 为英雄主动），20 人各不相同
   const QE_NAMES = {
-    '磐岳':['磐石震','磐壁'], '玄甲':['玄铁砸','玄甲壁'], '山魁':['山崩拳','巨躯壁'], '沧澜':['沧澜浪','水幕壁'],
-    '炎拳':['爆炎拳','炎步突'], '狂岚':['狂岚斩','血怒突'], '夜刃':['影刃刺','影遁步'], '裂空':['裂空斩','踏空步'],
-    '青翎':['青翎箭','疾退步'], '疾风':['疾风弩','追风退'], '烬羽':['烬火箭','爆退步'], '寒星':['寒星箭','冰退步'],
-    '雾蛇':['毒蛇弹','雾遁'], '霜语':['霜冻弹','霜闪'], '焰心':['焰心弹','火闪'], '惊雷':['惊雷弹','雷闪'],
-    '血藤':['血藤愈','藤护'], '春晖':['春晖愈','春护'], '星佑':['星辉愈','星护'], '潮汐':['潮汐愈','潮护']
+    '磐岳':['磐石震','磐石环','磐壁'], '玄甲':['玄铁砸','玄铁旋','玄甲壁'], '山魁':['山崩拳','山崩环','巨躯壁'], '沧澜':['沧澜浪','沧澜涌','水幕壁'],
+    '炎拳':['爆炎拳','炎拳旋','炎步突'], '狂岚':['狂岚斩','狂岚旋','血怒突'], '夜刃':['影刃刺','影刃旋','影遁步'], '裂空':['裂空斩','裂空旋','踏空步'],
+    '青翎':['青翎箭','青翎散','疾退步'], '疾风':['疾风弩','疾风散','追风退'], '烬羽':['烬火箭','烬火散','爆退步'], '寒星':['寒星箭','寒星散','冰退步'],
+    '雾蛇':['毒蛇弹','毒雾爆','雾遁'], '霜语':['霜冻弹','霜冻爆','霜闪'], '焰心':['焰心弹','焰心爆','火闪'], '惊雷':['惊雷弹','惊雷爆','雷闪'],
+    '血藤':['血藤愈','血藤环','藤护'], '春晖':['春晖愈','春晖环','春护'], '星佑':['星辉愈','星辉环','星护'], '潮汐':['潮汐愈','潮汐环','潮护']
   };
   function skillName(hero, slot) {
     if (slot === 'R') return hero.active.name;
-    return (QE_NAMES[hero.name] || [])[slot === 'Q' ? 0 : 1] || (slot === 'Q' ? Q_NAMES[hero.cls] : E_NAMES[hero.cls]);
+    return (QE_NAMES[hero.name] || [])[{ Q: 0, W: 1, E: 2 }[slot]] || { Q: Q_NAMES, W: W_NAMES, E: E_NAMES }[slot][hero.cls];
   }
   function castSkill(actor, slot, target) {
     const hero = actor.hero;
     if (!hero || !actor.health || actor.stun || duel.finish) return false;
-    const need = slot === 'Q' ? 1 : slot === 'E' ? 3 : 5;
+    const need = { Q: 1, W: 3, E: 5, R: 6 }[slot];
     if (actor.level < need) { if (actor.human) notify(`${slot} 技能 ${need} 级解锁`); return false; }
     if (slot === 'R') return castActive(actor, target);
-    const cdKey = slot === 'Q' ? 'cdQ' : 'cdE';
+    const cdKey = { Q: 'cdQ', W: 'cdW', E: 'cdE' }[slot];
     if (actor[cdKey] > 0) { if (actor.human) notify(`${slot} 技能冷却中，还剩 ${Math.ceil(actor[cdKey] / 60)} 秒`); return false; }
-    actor[cdKey] = slot === 'Q' ? 360 : 720;
+    actor[cdKey] = { Q: 360, W: 540, E: 720 }[slot];
     if (actor.human && slot === 'Q') tutorial.castQ = true;
     actor.exposed = 180;
     const angle = target && target.health ? directionTo(actor, target) : actor.facing;
@@ -2540,7 +2541,7 @@
     const scale = 1 + actor.level * .04;
     actor.castFx = { life: 26, max: 26, color: hero.color, slot };
     floatText(actor, `${slot} ${skillName(hero, slot)}！`, hero.color, 31, 72, 58);
-    shockwave(actor, 'crush', 26, slot === 'Q' ? 245 : 195, hero.color);
+    shockwave(actor, 'crush', 26, slot === 'Q' ? 245 : slot === 'W' ? 225 : 195, hero.color);
     shockwave(actor, 'crush', 18, slot === 'Q' ? 150 : 115, '#fff6d8');
     spray(actor.posX, actor.posY - 36, angle, hero.color, 46);
     spray(actor.posX, actor.posY - 36, -Math.PI / 2, '#fff6d8', 22);
@@ -2559,6 +2560,22 @@
         spawnProjectile(actor, angle, dmg, { range: hero.range + 120, speed: 880 });
       } else {
         for (const foe of foes()) if (distanceTo(actor, foe) < 185) passiveDamage(foe, dmg, hero.color, actor);
+      }
+    } else if (slot === 'W') {
+      const dmg = Math.max(1, Math.round(actor.attackPower * .9 * scale * heroDamageScale(actor) * (actor.rival ? .82 : 1)));
+      if (hero.cls === '辅助') {
+        for (const mate of allHeroes().filter(h => h.team === actor.team && h.health))
+          if (distanceTo(actor, mate) < 430) { mate.health = Math.min(mate.maxHealth, mate.health + 45 * scale + actor.level * 6); mate.shieldHp = Math.max(mate.shieldHp || 0, 70 * scale); floatText(mate, '+光环', '#92ffc2', 18, 40); }
+        for (const foe of foes()) if (distanceTo(actor, foe) < 230) passiveDamage(foe, dmg, hero.color, actor);
+      } else if (hero.cls === '射手') {
+        for (let i = -1; i <= 1; i++) spawnProjectile(actor, angle + i * .16, dmg, { range: hero.range + 100, speed: 860 });
+      } else if (hero.cls === '法师') {
+        const cx = actor.posX + Math.cos(angle) * 300, cy = actor.posY + Math.sin(angle) * 300;
+        shockwave({ posX: cx, posY: cy }, 'ash', 22, 210, hero.color);
+        for (const foe of foes()) if (Math.hypot(foe.posX - cx, foe.posY - cy) < 215) { passiveDamage(foe, dmg, hero.color, actor); if (foe.health) { foe.slow = 150; foe.slowAmount = .35; } }
+      } else {
+        if (hero.cls === '坦克') actor.shieldHp = Math.max(actor.shieldHp || 0, 90 * scale);
+        for (const foe of foes()) if (distanceTo(actor, foe) < 225) { passiveDamage(foe, dmg, hero.color, actor); if (foe.health) { foe.slow = 130; foe.slowAmount = .3; } }
       }
     } else {
       if (hero.cls === '坦克' || hero.cls === '辅助') {
@@ -2660,8 +2677,15 @@
   }
 
   function controlPlayer(actor, target) {
-    const across = Number(keys.has('KeyD') || keys.has('ArrowRight')) - Number(keys.has('KeyA') || keys.has('ArrowLeft')) + touch.stickX;
-    const forward = Number(keys.has('KeyW') || keys.has('ArrowUp')) - Number(keys.has('KeyS') || keys.has('ArrowDown')) - touch.stickY;
+    if (input.attackTarget && !input.attackTarget.health) { input.attackTarget = null; input.attackMove = false; }
+    if (input.attackMove && !input.attackTarget) {
+      const prey = targetsFor(actor).filter(t => t.health && distanceTo(actor, t) < 460)
+        .sort((a, b) => distanceTo(actor, a) - distanceTo(actor, b))[0];
+      if (prey) input.attackTarget = prey;
+    }
+    if (input.attackTarget) target = input.attackTarget;
+    const across = Number(keys.has('ArrowRight')) - Number(keys.has('ArrowLeft')) + touch.stickX; // 右键点地板走路，A攻击 QWER技能，方向键备用移动
+    const forward = Number(keys.has('ArrowUp')) - Number(keys.has('ArrowDown')) - touch.stickY;
     const yaw = jungle ? orbit.yaw : -Math.PI / 2;
     let moveX = forward * Math.cos(yaw) - across * Math.sin(yaw);
     let moveY = forward * Math.sin(yaw) + across * Math.cos(yaw);
@@ -2699,6 +2723,7 @@
       const command = input.commands.shift();
       if (command?.kind === 'skill') castSkill(actor, 'R', target);
       if (command?.kind === 'skillQ') castSkill(actor, 'Q', target);
+      if (command?.kind === 'skillW') castSkill(actor, 'W', target);
       if (command?.kind === 'skillE') castSkill(actor, 'E', target);
       else if (command?.kind === 'roll') beginRoll(actor, moveX, moveY);
       else if (command?.kind === 'heavy') {
@@ -2730,8 +2755,22 @@
     for (let index = input.commands.length - 1; index >= 0; index--) {
       if (--input.commands[index].ttl <= 0) input.commands.splice(index, 1);
     }
-    if (moveX || moveY) input.moveTarget = null;
-    else if (input.moveTarget) { const dx=input.moveTarget.posX-actor.posX, dy=input.moveTarget.posY-actor.posY, dist=Math.hypot(dx,dy); if (dist < 26) input.moveTarget = null; else { moveX=dx/dist; moveY=dy/dist; actor.facing=Math.atan2(dy,dx); } }
+    if (moveX || moveY) { input.moveTarget = null; input.attackTarget = null; input.attackMove = false; input.pendingShop = null; }
+    else if (input.attackTarget && input.attackTarget.health) {
+      const t = input.attackTarget, dx = t.posX - actor.posX, dy = t.posY - actor.posY, dist = Math.hypot(dx, dy);
+      actor.facing = Math.atan2(dy, dx);
+      const reach = heroRange(actor) + (t.radius || 24);
+      if (dist > reach) { moveX = dx / dist; moveY = dy / dist; }
+      else if (!actor.attack && !actor.stun && !actor.roll && !actor.guarding) {
+        if (heroStrike(actor, CONFIG.lights[actor.chain], false)) {
+          const spec = actor.attack.spec;
+          actor.chain = (actor.chain + 1) % CONFIG.lights.length;
+          actor.chainTime = Math.ceil((spec.windup + spec.active + spec.recovery) / (actor.attack.rate || 1)) + CONFIG.chainWindow;
+        }
+      }
+    }
+    else if (input.moveTarget) { const dx=input.moveTarget.posX-actor.posX, dy=input.moveTarget.posY-actor.posY, dist=Math.hypot(dx,dy); if (dist < 26) { input.moveTarget = null; input.attackMove = false; if (input.pendingShop) { input.pendingShop = null; openBooks(true); } } else { moveX=dx/dist; moveY=dy/dist; actor.facing=Math.atan2(dy,dx); } }
+    if (input.pendingShop && distanceTo(actor, input.pendingShop) < 170) { input.pendingShop = null; input.moveTarget = null; openBooks(true); }
     steer(actor, moveX, moveY, actor.speed * Math.min(1, Math.hypot(moveX, moveY)));
   }
 
@@ -3313,6 +3352,7 @@
     const range = heroRange(actor);
     if (!actor.fleeing && target.health && distance < range + 140) {
       if (actor.cdQ <= 0 && chance() < .05) castSkill(actor, 'Q', target);
+      else if (actor.cdW <= 0 && chance() < .035) castSkill(actor, 'W', target);
       else if (actor.cdE <= 0 && (actor.health < actor.maxHealth * .55 || chance() < .02)) castSkill(actor, 'E', target);
       else if (actor.skillCd <= 0 && (cls === '辅助' ? actor.health < actor.maxHealth * .62 : cls === '坦克' ? distance < 240 : chance() < .014))
         castSkill(actor, 'R', target);
@@ -4419,7 +4459,7 @@
 
   function hudScale(){
     const compact=width/height<1.08;
-    // 底部技能栏宽784：缩放必须让整条进屏，窄屏也不能裁掉QER
+    // 底部技能栏宽784：缩放必须让整条进屏，窄屏也不能裁掉QWER
     return Math.min(width/(compact?650:1140),height/(compact?894:714),width/830,1.45);
   }
 
@@ -4495,7 +4535,7 @@
     label(ctx,`力量 ${strength}　 敏捷 ${agility}　 智力 ${intelligence}`,176,138,17,ivory);
     label(ctx,`攻 ${player.attackPower}　速 ${(60/21*player.haste).toFixed(1)}　甲 ${player.armor.toFixed(1)}　回复 ${player.regen.toFixed(1)}/秒`,176,160,15,'#9cdcc3');
     const cdLeft=Math.ceil((player.skillCd||0)/60);
-    const skillLine=[['Q',player.cdQ,1,skillName(player.hero,'Q')],['E',player.cdE,3,skillName(player.hero,'E')],['R',player.skillCd,5,player.hero.active.name]]
+    const skillLine=[['Q',player.cdQ,1,skillName(player.hero,'Q')],['W',player.cdW,3,skillName(player.hero,'W')],['E',player.cdE,5,skillName(player.hero,'E')],['R',player.skillCd,6,player.hero.active.name]]
       .map(([k,cd,need,name])=>player.level<need?`${k} ${name} ${need}级解锁`:cd>0?`${k} ${name} ${Math.ceil(cd/60)}s`:`${k} ${name} 就绪`).join('　');
     label(ctx,skillLine,10,204,14,'#c8e8ff',800,'left',fontFamily,335);
     if(player.recall)label(ctx,`回城读条 ${Math.ceil(player.recall/60)} 秒（被打断）`,10,270,16,'#92ffc2',900,'left');
@@ -4522,12 +4562,12 @@
     if(duel.boss)bossBar(ctx,scoreY+(ui.compact?91:117)*scale,scale*.9);
     local(ctx,center,bottom,scale);
     bevel(ctx,-392,-48,784,99,14,'#031815ef','#b49754',1.6);
-    // 主动技能 Q/E/R 先画常显：被动槽任何异常都不能把QER截断成空黑框
+    // 主动技能 Q/W/E/R 先画常显：被动槽任何异常都不能把QWER截断成空黑框
     const heroColor=player.hero?.color||gold, heroCls=player.hero?.cls||'战士';
-    [['Q',player.cdQ,1,360],['E',player.cdE,3,720],['R',player.skillCd,5,player.hero?.active?.cd||840]].forEach(([key,cd,need,full],i)=>{
+    [['Q',player.cdQ,1,360],['W',player.cdW,3,540],['E',player.cdE,5,720],['R',player.skillCd,6,player.hero?.active?.cd||840]].forEach(([key,cd,need,full],i)=>{
       try{
-      const across=118+i*76, locked=player.level<need, ready=!locked&&!(cd>0);
-      bevel(ctx,across-34,-42,68,84,12,locked?'#141a17':ready?'#14532d':'#0c2720',locked?'#4a554e':ready?heroColor:gold,ready?2.6:1.6);
+      const across=76+i*68, locked=player.level<need, ready=!locked&&!(cd>0);
+      bevel(ctx,across-32,-42,64,84,12,locked?'#141a17':ready?'#14532d':'#0c2720',locked?'#4a554e':ready?heroColor:gold,ready?2.6:1.6);
       label(ctx,key,across-22,-28,17,locked?'#77847a':gold,900);
       label(ctx,{'坦克':'盾','战士':'剑','射手':'弓','法师':'法','辅助':'心'}[heroCls]||'剑',across,2,30,locked?'#5f6d62':heroColor,900);
       const name=player.hero?skillName(player.hero,key):key+'技能';
@@ -4536,20 +4576,20 @@
         label(ctx,`${Math.ceil(cd/60)}s`,across,2,24,'#fff',900);
         label(ctx,name,across,29,12.5,ivory,700,'center',fontFamily,66);}
       else label(ctx,name,across,29,12.5,ivory,800,'center',fontFamily,66);
-      }catch(error){ console.error('QER图标绘制失败',key,error); }
+      }catch(error){ console.error('QWER图标绘制失败',key,error); }
     });
-    label(ctx,'主动技能',194,-38,12,gold,800);
+    label(ctx,'主动技能 QWER',178,-38,12,gold,800);
     // 被动6槽：数据归一化，坏id当空槽，逐槽容错不截断
     const safeSlots=Array.from({length:6},(_,i)=>skillData[player.slots?.[i]]?player.slots[i]:null);
     safeSlots.forEach((id,index)=>{
       try{
-      const across=-238+index*58;
+      const across=-252+index*52;
       skillIcon(ctx,id?skillData[id]:null,across,-11,44);
       if(id)label(ctx,`${player.learned?.[id]||1}`,across+17,3,14,'white');
       label(ctx,id?skillData[id].name:`槽 ${index+1}`,across,29,id==='command'?12:14,id?ivory:'#93ac99');
       }catch(error){ console.error('被动槽绘制失败',index,error); }
     });
-    label(ctx,'被动',-93,-38,12,'#93ac99',700);
+    label(ctx,'被动',-122,-38,12,'#93ac99',700);
     hudButton(ctx,'inventory','技能 I',-338,0,76,57);
     const altar=distanceTo(player,MAP.altar)<165;
     hudButton(ctx,'site',altar?'祭坛 F':'商店 B',348,0,76,57,altar?'#79eac8':gold);
@@ -4721,10 +4761,10 @@
     label(ctx, '个人竞技：击杀 5 名英雄，或打赢兽王，就赢。', 0, -208, 23, '#cce5d5', 700);
     const lines = [
       ['1. 选角色', '点「开始游戏」→ 点一个职业英雄卡片 → 点「确认出战」。'],
-      ['2. 鼠标瞄准', '移动鼠标瞄准敌人，准星在哪朝哪打，左键攻击。'],
-      ['3. 走路打怪', 'W A S D 走路 · 左键普攻 · 右键点地移动 · 空格闪避（只有闪避扣体力）。'],
-      ['4. 放技能', 'Q 技能 1 级就能放 · E 3 级解锁 · R 大招 5 级解锁。'],
-      ['5. 发育买装备', '打野怪升级、捡技能书。去野外商店（小地图「商」）靠近按 B 买装备。'],
+      ['2. 点选攻击', '右键点人物或者野怪锁定攻击，键盘 A 键也是攻击。'],
+      ['3. 走路打怪', '右键点地板走路 · 点商店是选取 · 空格闪避（只有闪避扣体力）。'],
+      ['4. 放技能', 'Q W E R 四个技能：Q 1级 · W 3级 · E 5级 · R 大招 6级解锁。'],
+      ['5. 发育买装备', '打野怪升级、捡技能书。点野外商店（小地图「商」）选取，走近打开买装备。'],
       ['6. 回血回城', 'T 回城，基地泉水回血。队友蓝色血条，其他全是红色血条。'],
       ['7. Boss 决战', '4 分钟中央大 Boss，15 分钟终极决战不能复活，团灭对方或杀 Boss 胜。'],
       ['联机', '联机开房给朋友房间码，朋友点「加入房间」输码进来。联机全真人，不加 AI。']
@@ -4759,8 +4799,8 @@
     local(ctx, 12 * scale, height - 292 * scale, scale);
     bevel(ctx, 0, 0, 284, 176, 13, '#041c18e6', '#b4965a', 1.6);
     label(ctx, '操作小抄（按 L 关闭）', 14, 20, 17, gold, 900, 'left');
-    ['WASD 走路 · 鼠标瞄准', '左键打 · 右键点地移动 · 空格闪避', 'Q / E / R 技能（1/3/5 级解锁）',
-     'T 回城 · B 野外商店买装备', 'Shift 格挡 · Esc 暂停/投降', '先刷野发育，再打人推塔']
+    ['右键点地板走路', '点人/野怪攻击 · A 攻击 · 空格闪避', 'Q/W/E/R 四技能（1/3/5/6 级）',
+     '点商店选取 · T 回城 · B 商店', 'Shift 格挡 · Esc 暂停/投降', '先刷野发育，再打人推塔']
       .forEach((text, i) => label(ctx, text, 14, 48 + i * 22, 15.5, ivory, 600, 'left'));
     ctx.restore();
   }
@@ -4793,7 +4833,7 @@
     if (jungle && !pointerLocked && !touchMode && player.health && !tutorial.active) {
       local(ctx, width / 2, height * .62, hudScale());
       bevel(ctx,-215,-24,430,48,12,'#041915d9',gold,1.4);
-      label(ctx,'WASD 走路 · 鼠标瞄准 · 左键攻击',0,0,19,ivory,800);
+      label(ctx,'右键点地板走路 · 点怪攻击 · A 攻击 · QWER 技能',0,0,19,ivory,800);
       ctx.restore();
     }
   }
@@ -6491,8 +6531,8 @@
       const {scale,center,bottom,controlsY}=hudMetrics();
       area('inventory','被动技能册',center-338*scale,bottom,76*scale,62*scale);
       area('site','商店 / 祭坛',center+348*scale,bottom,76*scale,62*scale);
-      duel.player.slots.forEach((id,index)=>area(`slot:${index}`,id?`升级${skillData[id].name}`:'技能册',center+(-238+index*58)*scale,bottom,56*scale,84*scale));
-      ['Q','E','R'].forEach((key,i)=>area(`skill${key}`,`${key} ${skillName(duel.player.hero,key)}`,center+(118+i*76)*scale,bottom,68*scale,84*scale));
+      duel.player.slots.forEach((id,index)=>area(`slot:${index}`,id?`升级${skillData[id].name}`:'技能册',center+(-252+index*52)*scale,bottom,50*scale,84*scale));
+      ['Q','W','E','R'].forEach((key,i)=>area(`skill${key}`,`${key} ${skillName(duel.player.hero,key)}`,center+(76+i*68)*scale,bottom,64*scale,84*scale));
       area('cheatToggle',cheatOn?'小抄关':'小抄开',96*scale,height-29*scale,168*scale,34*scale);
       if(tutorial.active){
         area('tutorialSkip','跳过教学',center+30*scale+282*scale,height-208*scale-28*scale,116*scale,40*scale);
@@ -7226,7 +7266,7 @@
   const descriptions = {
     [State.START]: '权，选择个人竞技或团队竞技，点开始游戏选角色。',
     [State.PICK]: '选择英雄，组队不能重复选，确认出战。',
-    [State.PLAY]: '游玩中，按 Esc 暂停。WASD 或方向键移动，拖拽或 Q/E 转镜头，滚轮缩放，J 或左键轻击，K 重击，右键点地移动，空格闪避，Shift 格挡，C 镜头回1倍，H 动态阴影。',
+    [State.PLAY]: '游玩中，按 Esc 暂停。右键点地板走路，点人物或者野怪攻击，点商店选取，A 攻击，Q/W/E/R 四个技能，空格闪避，Shift 格挡。',
     [State.PAUSE]: '战斗暂停，按回车键继续，或用方向键选择结束本局。',
     [State.RESULT]: '本局结算，按回车键再来一局，按 Esc 返回主页。'
   };
@@ -7258,7 +7298,7 @@
       if(action==='crossColor') crosshair.color = (crosshair.color + 1) % CROSS_COLORS.length;
       saveCrosshair(); buildButtons(); dirty = true; return;
     }
-    if(action==='skillQ'||action==='skillE'||action==='skillR'){ queueAction(action==='skillR'?'skill':action); return; }
+    if(action==='skillQ'||action==='skillW'||action==='skillE'||action==='skillR'){ queueAction(action==='skillR'?'skill':action); return; }
     if(action.startsWith('mode:') && state===State.START){gameMode=action.slice(5);buildButtons();dirty=true;renderBackground();return;}
     if(action.startsWith('size:') && state===State.START){teamSize=Number(action.slice(5));buildButtons();dirty=true;return;}
     if(action.startsWith('net:') && state===State.START){netIntent=action.slice(4);buildButtons();dirty=true;return;}
@@ -7526,7 +7566,23 @@ if(action.startsWith('page:') && state===State.PICK){return;} // 一面20个不�
       if (jungle) return captureOrbit(event);
       event.preventDefault();
       input.aim = { posX: event.clientX, posY: event.clientY };
-      if (MOBA && event.button === 2) { const wx=(event.clientX-view.centerX)/view.scale, wy=(event.clientY-view.centerY)/(view.scale*SQUASH); input.moveTarget={posX:wx,posY:wy}; duel.rings.push({posX:wx,posY:wy,radius:48,life:26,max:26,color:'#7dffb0'}); } else { input.mouseHeld = event.button === 0 ? 'light' : 'heavy'; queueAction(input.mouseHeld); }
+      if (MOBA) {
+        const wx=(event.clientX-view.centerX)/view.scale, wy=(event.clientY-view.centerY)/(view.scale*SQUASH);
+        const shop=MAP.shops.find(sh=>Math.hypot(wx-sh.posX,wy-sh.posY)<150);
+        const foe=targetsFor(duel.player).filter(t=>t.health&&Math.hypot(wx-t.posX,wy-t.posY)<(t.radius||24)+46)
+          .sort((a,b)=>Math.hypot(wx-a.posX,wy-a.posY)-Math.hypot(wx-b.posX,wy-b.posY))[0];
+        if (shop) { // 点商店是选取：走近自动打开
+          input.attackTarget=null; input.attackMove=false;
+          if (distanceTo(duel.player,shop)<175) openBooks(true);
+          else { input.pendingShop=shop; input.moveTarget={posX:shop.posX,posY:shop.posY+90}; duel.rings.push({posX:shop.posX,posY:shop.posY,radius:64,life:30,max:30,color:'#ffd76a'}); notify('已选取商店，走近自动打开'); }
+        } else if (foe) { // 点人物或者野怪是攻击：锁定追打
+          input.attackTarget=foe; input.attackMove=false; input.moveTarget=null; input.pendingShop=null;
+          duel.rings.push({posX:foe.posX,posY:foe.posY,radius:(foe.radius||24)+26,life:26,max:26,color:'#ff5c5c'});
+        } else if (event.button === 2) { // 右键点地板走路
+          input.attackTarget=null; input.attackMove=false; input.pendingShop=null;
+          input.moveTarget={posX:wx,posY:wy}; duel.rings.push({posX:wx,posY:wy,radius:48,life:26,max:26,color:'#7dffb0'});
+        } else { input.mouseHeld='light'; queueAction('light'); }
+      } else { input.mouseHeld = event.button === 0 ? 'light' : 'heavy'; queueAction(input.mouseHeld); }
       return;
     }
     if (event.button !== 0) return;
@@ -7620,7 +7676,16 @@ if(action.startsWith('page:') && state===State.PICK){return;} // 一面20个不�
       if (key === 'KeyJ') queueAction('light');
       if (key === 'KeyK') queueAction('heavy');
       if (key === 'Space') queueAction('roll');
+      if (key === 'KeyA') { // A键攻击：就近锁定，没有就朝鼠标攻击移动
+        const prey=targetsFor(duel.player).filter(t=>t.health&&distanceTo(duel.player,t)<760)
+          .sort((a,b)=>distanceTo(duel.player,a)-distanceTo(duel.player,b))[0];
+        if (prey) { input.attackTarget=prey; input.attackMove=false; input.moveTarget=null; duel.rings.push({posX:prey.posX,posY:prey.posY,radius:(prey.radius||24)+26,life:26,max:26,color:'#ff5c5c'}); }
+        else if (input.aim) { input.attackMove=true; input.attackTarget=null;
+          input.moveTarget={posX:(input.aim.posX-view.centerX)/view.scale,posY:(input.aim.posY-view.centerY)/(view.scale*SQUASH)}; }
+        else queueAction('light');
+      }
       if (key === 'KeyQ') queueAction('skillQ');
+      if (key === 'KeyW') queueAction('skillW');
       if (key === 'KeyE') queueAction('skillE');
       if (key === 'KeyR') queueAction('skill');
       if (key === 'KeyT') startRecall();
@@ -7756,7 +7821,7 @@ if(action.startsWith('page:') && state===State.PICK){return;} // 一面20个不�
   try { canvas.focus({ preventScroll: true }); } catch {}
   window.__jungleTest = { get duel(){return duel;}, get state(){return state;}, get lan(){return lan;},
     get chosenHero(){return chosenHero;}, get pickEndsAt(){return pickEndsAt;}, get crosshair(){return crosshair;}, skillName, heroDamageScale, get heroPage(){return heroPage;}, get pointerLocked(){return pointerLocked;},
-    get quality(){return quality;}, get dynRes(){return dynRes;}, get gameMode(){return gameMode;}, setElapsedTicks(v){elapsedTicks=v;}, get elapsedTicks(){return elapsedTicks;}, get teamSize(){return teamSize;}, LEVEL_CAP, earnExperience, respawnSeconds, castSkill, startRecall, buyRandomBook, resetBuild, inBush, visibleToPlayer, spawnTimedBoss, startFinalPhase, updateBossSchedule, HEROES, act, castActive, pickHero, takenHeroes, allHeroes, MAP, ITEMS, spawnWave, buyGear,
+    get quality(){return quality;}, get dynRes(){return dynRes;}, get gameMode(){return gameMode;}, setElapsedTicks(v){elapsedTicks=v;}, get elapsedTicks(){return elapsedTicks;}, get teamSize(){return teamSize;}, LEVEL_CAP, earnExperience, respawnSeconds, castSkill, skillName, QE_NAMES, controlPlayer, input, startRecall, buyRandomBook, resetBuild, inBush, visibleToPlayer, spawnTimedBoss, startFinalPhase, updateBossSchedule, HEROES, act, castActive, pickHero, takenHeroes, allHeroes, MAP, ITEMS, spawnWave, buyGear,
     handleNetMessage, lockPointer, unlockPointer, setQuality, trackPerformance, buildButtons, refreshStats, heroStrike, beginRoll,
     get buttons(){return buttons;}, keys, queueAction, buyGear, openBooks,
     get tutorial(){return tutorial;}, get howtoOpen(){return howtoOpen;}, get cheatOn(){return cheatOn;},
