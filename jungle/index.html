@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <title>丛林肉搏竞技 · v2026.12.29-QER技能版</title>
+  <title>丛林肉搏竞技 · v2026.12.29-野外商店版</title>
   <style>
     * { box-sizing: border-box; }
     html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #041713; }
@@ -73,7 +73,7 @@
   <div id="lobbyInfo">
     <div class="desktopGuide"><strong>3D 视角</strong>　5v5大地图 左下我队右上敌队 兵线推塔拆基地或团队击杀15胜 · WASD 随镜头移动 · 鼠标锁定转视角 · 滚轮缩放 · G 切换画质<br>点击画面锁定鼠标转视角（Esc 释放）· 左键/J 攻击 · 右键/K 重击 · Q/E/R 技能(R大招5级) · T 回城 · 空格闪避 · Shift 格挡 · B 商店 · I 技能册 · F 祭坛</div>
     <div class="mobileGuide"><strong>3D 视角</strong>　左摇杆移动 · 空白处拖动环视 · 双指缩放<br>近身自动攻击 · 点技能升级 · 点画质切档</div>
-    <small>丛林肉搏 v2026.12.29-QER技能版</small>
+    <small>丛林肉搏 v2026.12.29-野外商店版</small>
   </div>
   <div class="modes">
     <button type="button" data-mode="single">单机模式</button>
@@ -142,7 +142,7 @@
   const STEP = 1 / CONFIG.fps;
   const MAX_STEPS = CONFIG.maxSteps;
   const State = Object.freeze({ START: 'start', PICK: 'pick', PLAY: 'play', PAUSE: 'pause', RESULT: 'result', BOOKS: 'books' });
-  let gameMode = 'team', teamSize = 5;
+  let gameMode = 'team', teamSize = 5, mouseSens = 1, shakeOn = true;
   const LEVEL_CAP = 30;
 // 五职业各4名共20名: [名,职业,定位,三围,成长,生命,攻速,移速,主色,暗色,射程,被动[名,述,kind,val],主动[名,冷却秒,述,kind,参数],外观[身高,体宽,发型,肤色,武器,披风,肩甲,发色]]
   const HERO_RAW = [
@@ -180,8 +180,8 @@
   const MAP = {
     width: 5200, height: 3600,
     bases: [{ posX: -2050, posY: 1350 }, { posX: 2050, posY: -1350 }],
-    shops: [{ posX: -1820, posY: 1120 }, { posX: 0, posY: 640 }, { posX: 1820, posY: -1120 }],
-    shop: { posX: 0, posY: 640 }, altar: { posX: 0, posY: 0 },
+    shops: [{ posX: -1100, posY: 350 }, { posX: 1100, posY: -350 }, { posX: -350, posY: -950 }, { posX: 350, posY: 950 }],
+    shop: { posX: -1100, posY: 350 }, altar: { posX: 0, posY: 0 },
     camps: [
       ['苔石坡', -1500, 900, 1, ['warrior', 'warrior']], ['北苔坡', 1500, -900, 1, ['warrior', 'warrior']],
       ['林间哨地', -900, 1250, 1, ['swift', 'warrior']], ['北哨地', 900, -1250, 1, ['swift', 'warrior']],
@@ -261,7 +261,7 @@
     const item = itemData[id];
     if (!item || actor.gear.includes(id)) return false;
     if (actor.level < (item.req || 1)) { if (actor.human) notify(`${item.name} 需要 ${item.req} 级，升级后再买`); return false; }
-    if (actor.human && distanceTo(actor, nearestShop(actor)) > 175) { notify('请靠近基地或商店'); return false; }
+    if (actor.human && distanceTo(actor, nearestShop(actor)) > 175) { notify('请靠近野外商店再购买'); return false; }
     if (actor.gold < item.cost) { if (actor.human) notify('金币不足'); return false; }
     actor.gold -= item.cost;
     actor.gear.push(id);
@@ -1707,6 +1707,28 @@
 
   function starPrice(actor) { return RULES.star + actor.stars * RULES.step; }
 
+  function buyRandomBook() {
+    const player = duel.player;
+    if (distanceTo(player, nearestShop(player)) > 175) return notify('请靠近野外商店');
+    if (player.gold < 150) return notify('金币不足 · 随机技能书 150 金');
+    player.gold -= 150;
+    const id = pick(SKILLS).id;
+    learnBook(id);
+    notify(`买到技能书《${skillData[id].name}》`);
+  }
+  function resetBuild() {
+    const player = duel.player;
+    if (distanceTo(player, nearestShop(player)) > 175) return notify('请靠近野外商店');
+    if (player.gold < 200) return notify('金币不足 · 重置 200 金');
+    player.gold -= 200;
+    let refund = 0;
+    for (const id of Object.keys(player.learned)) refund += (player.learned[id] - 1) * 4;
+    player.wood += refund;
+    player.learned = {}; player.slots = [null, null, null, null, null, null];
+    player.swap = 0;
+    refreshStats(player);
+    notify(`已重置技能与属性 · 返还木材 ${refund}，重新装配吧`);
+  }
   function buyStar(actor) {
     const price = starPrice(actor);
     if (actor.gold < price) return actor.human && notify('金币不足');
@@ -1807,6 +1829,7 @@
 
   function upgradeSlot(index) {
     const player = duel.player, id = player.slots[index];
+    if (distanceTo(player, nearestShop(player)) > 175) return notify('升级技能只能在野外商店处（小地图「商」）');
     if (!id) return openBooks(false);
     if (player.learned[id] >= skillData[id].max) return notify('已达等级上限');
     const cost = woodCost(id);
@@ -1816,6 +1839,7 @@
   }
 
   function equipBook(id) {
+    if (distanceTo(duel.player, nearestShop(duel.player)) > 175) return notify('装配技能只能在野外商店处');
     const { slots, learned } = duel.player;
     if (!learned[id]) return notify('未获得 · 刷野掉落或到商店购买');
     const index = slots.indexOf(id);
@@ -2044,7 +2068,8 @@
 
   function finishBattle(victory) {
     if (duel.finish) return;
-    duel.outcome = victory ? '丛林称王' : '战斗落败';
+    const mvp = allHeroes().slice().sort((a, b) => (b.kills - b.deaths) - (a.kills - a.deaths))[0];
+    duel.outcome = (victory ? '丛林称王' : '战斗落败') + (mvp ? ` · MVP ${mvp.title} ${mvp.kills}杀${mvp.deaths}死` : '');
     duel.finish = CONFIG.feedback.finishTime;
     sound(victory ? 'victory' : 'loss');
     resetInput();
@@ -2408,7 +2433,7 @@
     floatText(actor, act.name, hero.color, 25, 52, 58);
     shockwave(actor, 'crush', 18, p.radius || 150, hero.color);
     spray(actor.posX, actor.posY - 40, -Math.PI / 2, hero.color, 26);
-    if (actor.human) duel.shake = Math.max(duel.shake, 3), duel.shakeTime = 8;
+    if (actor.human && shakeOn) duel.shake = Math.max(duel.shake, 3), duel.shakeTime = 8;
     sound('heavy');
     if (actor.human) lanSend({ t: 'skill', hero: actor.heroIndex, name: act.name });
     const foes = () => targetsFor(actor).filter(t => t.health);
@@ -2944,13 +2969,18 @@
     }
     if (actor.hero) {
       actor.deaths++;
+      actor.streak = 0;
       actor.revive = duel.finalPhase ? 999999 : respawnSeconds() * CONFIG.fps;
       if (actor.human) resetInput();
       if (killer?.hero && killer.team !== actor.team) {
         killer.kills++;
         duel.teamKills[killer.team]++;
-        killer.gold += 110;
+        const bounty = actor.level > killer.level + 2 ? (actor.level - killer.level) * 40 : 0;
+        killer.gold += 110 + bounty;
         killer.wood += 6;
+        killer.streak = (killer.streak || 0) + 1;
+        if (bounty) announce(`落后击杀赏金 +${bounty} 金！`);
+        if (killer.streak >= 3) announce(`${killer.human ? '你' : killer.title} ${killer.streak} 连杀！`);
         earnExperience(85, killer);
         if (killer.human) notify('击杀奖励 · 110 金币　6 木材　85 经验');
       }
@@ -3082,7 +3112,8 @@
         target = camp?.members.filter(m => m.health).sort((a, b) => distanceTo(a, actor) - distanceTo(b, actor))[0];
       }
       // 发育够了跟兵线推进敌方塔/基地
-      if (!target || actor.level >= 8) {
+      if (actor.gold >= 650 && distanceTo(actor, nearestShop(actor)) > 200) target = nearestShop(actor);
+      else if (!target || actor.level >= 8) {
         const tower = duel.structures.filter(st => st.team !== actor.team && st.health)
           .sort((a, b) => distanceTo(a, actor) - distanceTo(b, actor))[0];
         const minionsNear = tower ? duel.minions.filter(m => m.team === actor.team && m.health && distanceTo(m, tower) < 520).length : 0;
@@ -3340,6 +3371,7 @@
     if (player.health) controlPlayer(player, nearest);
     for (const ai of [...duel.allies, ...duel.rivals]) if (ai.health) rivalAI(ai);
     updateRecall(player);
+    if (state === State.BOOKS && duel.shopping && distanceTo(player, nearestShop(player)) > 260) { state = State.PLAY; buildButtons(); notify('离开野外商店，商店已关闭'); }
     updateMinions();
     updateStructures();
     coordinateEnemies();
@@ -4078,7 +4110,7 @@
     hudButton(ctx,'quality',`画质 G · ${presets[quality].name}`,0,0,165,42,'#cbe0c5');ctx.restore();
     local(ctx,center,scoreY,scale);
     bevel(ctx,-168,-20,336,40,11,'#061c18ed','#c29956',1.5);
-    label(ctx,gameMode==='solo'?`个人竞技 击杀 ${duel.player.kills}/5　${timeText()}　满级30`:`我队 ${duel.teamKills[duel.playerTeam]} : ${duel.enemyKills} 敌队　${timeText()}　推基地或击杀 ${RULES.kills} 获胜`,0,0,16,ivory,700,'center',fontFamily,330);
+    label(ctx,duel.finalPhase?`终局决战 ${timeText()} 团灭或杀Boss胜`:gameMode==='solo'?`个人竞技 击杀 ${duel.player.kills}/5　${timeText()}　满级30`:`我队 ${duel.teamKills[duel.playerTeam]} : ${duel.enemyKills} 敌队　${timeText()}　推基地或击杀 ${RULES.kills} 获胜`,0,0,16,ivory,700,'center',fontFamily,330);
     const feedCount=ui.compact?1:duel.boss?2:3;
     for(const [index,item] of duel.feed.entries())if(index<feedCount&&item.until>duel.ticks)label(ctx,item.text,0,44+index*25,17,'#ffcd87',700,'center',fontFamily,361);
     ctx.restore();
@@ -5819,6 +5851,8 @@
       });
       if(duel.shopping){
         const first=narrow?1016:640;
+        entry('buybook','随机技能书 150金',narrow?-150:-298,first-(narrow?0:52),narrow?204:241,43);
+        entry('resetbuild','重置技能属性 200金',narrow?150:0,first-(narrow?0:52),223,43);
         entry('star','每级三围各加 1',narrow?0:-298,first,narrow?204:241,43);
         entry('str','敏捷转力量',narrow?-123:0,first+(narrow?52:0),223,43);
         entry('agi','力量转敏捷',narrow?123:298,first+(narrow?52:0),223,43);
@@ -5827,6 +5861,7 @@
       const scale = dialogScale(), paused = state === State.PAUSE;
       add(paused ? 'resume' : 'start', paused ? '继续战斗' : '再来一局', 'primary', width / 2, height / 2 + 67 * scale, scale * .93);
       add(paused ? 'end' : 'home', paused ? '结束本局' : '返回主页', 'secondary', width / 2, height / 2 + 165 * scale, scale);
+      if (paused) add('surrender', '投降', 'secondary', width / 2, height / 2 + 245 * scale, scale);
     }
     const control = ui.control;
     if (state === State.PLAY) {
@@ -5845,7 +5880,7 @@
     [State.START]: { begin: State.PICK },
     [State.PICK]: { start: State.PLAY, home: State.START },
     [State.PLAY]: { pause: State.PAUSE, end: State.RESULT },
-    [State.PAUSE]: { resume: State.PLAY, end: State.RESULT },
+    [State.PAUSE]: { resume: State.PLAY, end: State.RESULT, surrender: State.RESULT },
     [State.RESULT]: { start: State.PICK, home: State.START }
   };
 
@@ -6464,7 +6499,7 @@
 
   function openBooks(shop) {
     if (!duel.player.health || duel.finish) return;
-    if (shop && distanceTo(duel.player,nearestShop(duel.player))>175) return notify('请靠近基地商店再按 B');
+    if (shop && distanceTo(duel.player,nearestShop(duel.player))>175) return notify('升级购买只能去野外商店（小地图「商」），基地只能回血复活');
     duel.shopping=shop;
     duel.messageTime=0;
     unlockPointer();
@@ -6495,6 +6530,8 @@
         return duel.shopping?learnBook(id,true):equipBook(id);
       }
       if(!duel.shopping || distanceTo(duel.player,nearestShop(duel.player))>175)return;
+      if(action==='buybook')return buyRandomBook();
+      if(action==='resetbuild')return resetBuild();
       if(action==='star')return buyStar(duel.player);
       if(action==='str'||action==='agi')return exchange(action==='str'?1:-1);
     }
@@ -6512,6 +6549,7 @@
     resetInput();
     if (state === State.START || state === State.PICK) duel = null;
     if (changeScene) {syncLobbyVisibility();renderBackground();}
+    if (action === 'surrender' && duel) { duel.outcome = '投降 · 战斗落败'; }
     if (action === 'start') {
       elapsedTicks = 0;
       newDuel();
@@ -6574,7 +6612,7 @@
   });
   document.addEventListener('mousemove', event => {
     if (!pointerLocked || state !== State.PLAY || !jungle) return;
-    orbit.targetYaw += (event.movementX || 0) * .0026;
+    orbit.targetYaw += (event.movementX || 0) * .0026 * mouseSens;
     orbit.targetPitch = clamp(orbit.targetPitch + (event.movementY || 0) * .0022, .14, 1.09);
     dirty = true;
   });
@@ -6722,6 +6760,9 @@
       if(!quality)return notify('流畅档固定关闭动态阴影 · G 切换画质');
       shadows=!shadows;notify(`动态阴影：${shadows?'开':'关'}`);dirty=true;return;
     }
+    if(!event.repeat && key==='BracketLeft'){mouseSens=Math.max(.4,mouseSens-.1);if(duel)notify(`鼠标灵敏度 ${mouseSens.toFixed(1)}（[ ] 调节）`);return;}
+    if(!event.repeat && key==='BracketRight'){mouseSens=Math.min(2,mouseSens+.1);if(duel)notify(`鼠标灵敏度 ${mouseSens.toFixed(1)}（[ ] 调节）`);return;}
+    if(!event.repeat && key==='KeyV'){shakeOn=!shakeOn;if(duel)notify(`震屏 ${shakeOn?'开':'关'}`);return;}
     if(!event.repeat && key==='KeyG' && state===State.PLAY){
       return setQuality((quality+1)%3);
     }
@@ -6883,7 +6924,7 @@
   canvas.setAttribute('aria-label', descriptions[state]);
   window.__jungleTest = { get duel(){return duel;}, get state(){return state;}, get lan(){return lan;},
     get chosenHero(){return chosenHero;}, get heroPage(){return heroPage;}, get pointerLocked(){return pointerLocked;},
-    get quality(){return quality;}, get dynRes(){return dynRes;}, get gameMode(){return gameMode;}, setElapsedTicks(v){elapsedTicks=v;}, get elapsedTicks(){return elapsedTicks;}, get teamSize(){return teamSize;}, LEVEL_CAP, earnExperience, respawnSeconds, castSkill, startRecall, inBush, visibleToPlayer, spawnTimedBoss, startFinalPhase, updateBossSchedule, HEROES, act, castActive, pickHero, takenHeroes, allHeroes, MAP, ITEMS, spawnWave, buyGear,
+    get quality(){return quality;}, get dynRes(){return dynRes;}, get gameMode(){return gameMode;}, setElapsedTicks(v){elapsedTicks=v;}, get elapsedTicks(){return elapsedTicks;}, get teamSize(){return teamSize;}, LEVEL_CAP, earnExperience, respawnSeconds, castSkill, startRecall, buyRandomBook, resetBuild, inBush, visibleToPlayer, spawnTimedBoss, startFinalPhase, updateBossSchedule, HEROES, act, castActive, pickHero, takenHeroes, allHeroes, MAP, ITEMS, spawnWave, buyGear,
     handleNetMessage, lockPointer, unlockPointer, setQuality, trackPerformance, buildButtons,
     get buttons(){return buttons;}, keys, queueAction, buyGear, openBooks };
   requestAnimationFrame(frame);
