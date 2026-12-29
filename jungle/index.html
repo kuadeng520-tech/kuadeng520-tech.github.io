@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <title>权 · v2026.12.29-坦克攻击修复版</title>
+  <title>权</title>
   <style>
     * { box-sizing: border-box; }
     html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #041713; }
@@ -173,6 +173,7 @@
   const CLASS_ARMOR = { '坦克': 7, '战士': 3, '射手': 1, '法师': 1, '辅助': 2 };
   const CLASS_PRIMARY = { '坦克': 0, '战士': 0, '射手': 1, '法师': 2, '辅助': 2 };
   let heroPage = 0;
+  let pickReady=false, pickLocked=false, pickEndsAt=0;
   const MAP = {
     width: 5200, height: 3600,
     bases: [{ posX: -2050, posY: 1350 }, { posX: 2050, posY: -1350 }],
@@ -1351,10 +1352,14 @@
     label(ctx, '刷野升级  ·  拾取技能书  ·  六格被动自由搭配', 0, 267, tall ? 21 : 23, ivory);
     flourish(ctx, 91, tall ? 244 : 357, 322, gold);
     inscription(ctx, state === State.PICK ? '选择英雄' : '选择玩法', 321, 24, 5, gold);
-    const pageSize = tall ? 8 : 10, pages = Math.ceil(HEROES.length / pageSize);
-    label(ctx, state === State.PICK ? '选好英雄点「确认出战」· 组队不能重复选' : '打怪升级爆技能书 · 满级 30 级 · 发育成型再 PK 推塔', 0, tall ? 1392 : 918, tall ? 23 : 24, '#ffdc92');
-    label(ctx, state === State.PICK ? (tall ? '点选英雄 · 左右箭头翻页' : '点击英雄选择 · ←/→ 或滚轮翻页 · 数字键选本页英雄') : '先选玩法和房间，再点「开始游戏」选角色', 0, tall ? 1442 : 958, tall ? 24 : 20, '#d8e4d3', 500);
-    label(ctx, `第 ${heroPage + 1} / ${pages} 页 · 共 20 名英雄（坦克/战士/射手/法师/辅助各 4 名）`, 0, tall ? 372 : 352, 19, gold, 800);
+    if (state === State.PICK) {
+      const hero=HEROES[chosenHero], left=Math.max(0,Math.ceil((pickEndsAt-Date.now())/1000));
+      label(ctx, `一屏 20 名英雄 · 选中点确认锁定（确认后不能换英雄，可取消准备）· 倒计时 ${left} 秒`, 0, tall ? 372 : 352, 20, gold, 800);
+      label(ctx, `已选 ${hero.name} · ${hero.cls} · ${hero.tag} · 被动 ${hero.passive.name} · Q ${Q_NAMES[hero.cls]} · E ${E_NAMES[hero.cls]} · R ${hero.active.name}${pickReady?' · 已确认，等待全员确认':pickLocked?' · 已锁定，可取消准备后重新确认':''}`, 0, tall ? 1392 : 918, tall ? 21 : 21, '#ffdc92',700,'center',fontFamily,1400);
+    } else {
+      label(ctx, '打怪升级爆技能书 · 满级 30 级 · 发育成型再 PK 推塔', 0, tall ? 1392 : 918, tall ? 23 : 24, '#ffdc92');
+      label(ctx, '先选玩法和房间，再点「开始游戏」选角色', 0, tall ? 1442 : 958, tall ? 24 : 20, '#d8e4d3', 500);
+    }
     ctx.restore();
   }
 
@@ -1429,6 +1434,8 @@
 
   function heroCard(ctx, button, active) {
     const hero = HEROES[button.index], hue = hero.color;
+    const selected = button.index === chosenHero, taken = lan.mode !== 'single' && takenHeroes().has(button.index);
+    active = active || selected;
     local(ctx,button.posX,button.posY - (active ? 5 : 0)*button.scale,button.scale);
     bevel(ctx,-121,-181,242,370,18,'#01120fe3','#021510',6);
     bevel(ctx,-119,-183,238,365,16,vertical(ctx,-183,180,hero.dark,'#0c2924','#061b19'),active?'#fff3b8':'#b4965a',active?4:2);
@@ -1454,6 +1461,8 @@
     label(ctx,`每级成长　+${hero.growth.join(' / +')}`,0,148,15,'#c5d6c5',500);
     label(ctx,`被动 ${hero.passive.name} · ${hero.passive.desc}`,0,166,13.5,hue,600,'center',fontFamily,218);
     label(ctx,`R ${hero.active.name} · ${hero.active.desc}`,0,181,13,'#ffe9a8',600,'center',fontFamily,218);
+    if (selected) { bevel(ctx,-58,-196,116,30,8,'#7a5410',gold,2); label(ctx,pickReady?'✓ 已确认':pickLocked?'已锁定':'✓ 已选中',0,-181,17,'#fff3d1',900); }
+    if (taken) { ctx.fillStyle='#00000088'; ctx.fillRect(-119,-183,238,365); label(ctx,'已被选',0,0,30,'#ffb0a0',900); }
     ctx.restore();
   }
 
@@ -5274,8 +5283,8 @@
   const bodyStates=new WeakMap();
   function poseActor(draw,actor) {
     const {shape,link}=draw;
-    // 我方（玩家+AI队友+我方小兵）与联机真人是人形；敌方AI/敌方小兵/野怪是怪物造型
-    const monster=!actor.human && !actor.remoteId && !actor.structure && actor.team!==duel.playerTeam;
+    // 双方英雄与小兵全人形；只有野区野怪/精英/Boss是怪物造型
+    const monster=!actor.human && !actor.remoteId && !actor.structure && !actor.hero && !actor.minion;
     const cls=actor.hero?.cls;
     const basePalette=actor.material || costumes[actor.type] || costumes.warrior;
     const palette=monster&&actor.hero?{...basePalette,skin:actor.hero.dark,muscle:actor.hero.dark,cloth:actor.hero.dark,dark:actor.hero.dark,trim:actor.hero.color}:basePalette;
@@ -5867,13 +5876,13 @@
           bevel(screen,-30,-44,60,88,12,active?'#2c5c46':'#071f1bd9',gold,1.6);
           label(screen, dir < 0 ? '‹' : '›', 0, 0, 52, ivory, 900);
           screen.restore();
-        } else if (button.id === 'confirm' || button.id === 'home') {
+        } else if (button.id === 'confirm' || button.id === 'home' || button.id === 'pickCancel') {
           // 确认出战/返回此前只有热区没有绘制，玩家看不见按钮
           const w = button.halfWidth * 2, h = button.halfHeight * 2, primary = button.id === 'confirm';
           local(screen, button.posX, button.posY, 1);
           bevel(screen, -w / 2, -h / 2, w, h, Math.min(20, h / 2.4),
             primary ? (active ? '#a8761c' : '#7a5410') : (active ? '#2c5c46' : '#071f1b'), gold, primary ? 3 : 1.6);
-          label(screen, primary ? '▶ 确认出战' : '‹ 返回', 0, 0, Math.max(16, h * .42), primary ? '#fff3d1' : ivory, 900);
+          label(screen, primary ? (pickReady?'✓ 已确认 · 等待全员':'▶ 确认出战') : button.id==='pickCancel' ? '取消准备' : '‹ 返回', 0, 0, Math.max(16, h * .42), primary ? '#fff3d1' : ivory, 900);
           screen.restore();
         }
         continue;
@@ -5903,18 +5912,15 @@
       area('begin','开始游戏',center,rowY+132*scale,420*scale,92*scale);
     } else if (state === State.PICK) {
       const {scale,center,top,tall}=selector();
-      const pageSize=tall?8:10, pages=Math.ceil(HEROES.length/pageSize);
-      heroPage=clamp(heroPage,0,pages-1);
-      HEROES.slice(heroPage*pageSize,heroPage*pageSize+pageSize).forEach((hero,slot)=>{
-        const index=heroPage*pageSize+slot;
-        const across=tall?(slot%2-.5)*250:(slot%5-2)*252;
-        const down=tall?520+Math.floor(slot/2)*240:512+Math.floor(slot/5)*262;
-        const cardScale=scale*(tall?.62:.66);
+      // 一面20个不翻页：桌面10x2，竖屏4x5
+      HEROES.forEach((hero,index)=>{
+        const across=tall?(index%4-1.5)*152:(index%10-4.5)*152;
+        const down=tall?500+Math.floor(index/4)*188:505+Math.floor(index/10)*268;
+        const cardScale=scale*(tall?.52:.60);
         buttons.push({id:`hero:${index}`,text:hero.name,type:'hero',index,scale:cardScale,posX:center+across*scale,posY:top+down*scale,halfWidth:121*cardScale,halfHeight:183*cardScale});
       });
-      area('page:prev','上一页英雄',center-(tall?270:700)*scale,top+(tall?900:640)*scale,84*scale,300*scale);
-      area('page:next','下一页英雄',center+(tall?270:700)*scale,top+(tall?900:640)*scale,84*scale,300*scale);
-      area('confirm','确认出战',center,top+(tall?1330:892)*scale,400*scale,84*scale);
+      area('confirm',pickReady?'已确认':'确认出战',center,top+(tall?1330:892)*scale,400*scale,84*scale);
+      if(pickReady)area('pickCancel','取消准备',center+(tall?0:330)*scale,top+(tall?1245:892)*scale,200*scale,64*scale);
       area('home','返回',center-(tall?250:560)*scale,top+(tall?1330:892)*scale,160*scale,64*scale);
     } else if(state===State.PLAY){
       const {scale,center,bottom,controlsY}=hudMetrics();
@@ -6037,6 +6043,7 @@
     return taken;
   }
   function pickHero(index) {
+    if (pickLocked) { renderLobby('<span class="warn">已确认锁定英雄，不能换英雄，可取消准备后重新确认。</span>'); return false; }
     if (lan.mode !== 'single' && takenHeroes().has(index)) {
       renderLobby(`<span class="warn">${HEROES[index].name} 已被队友选了，换一个吧。</span>`);
       return false;
@@ -6151,10 +6158,12 @@
     if (msg.t === 'hello') {
       let pl = lan.players.find(p => p.id === msg.from);
       if (!pl && msg.from !== undefined) { pl = { id: msg.from, role: msg.role }; lan.players.push(pl); }
-      if (pl) { if (msg.team !== undefined) pl.team = msg.team; if (msg.hero !== undefined) { pl.hero = msg.hero; pl.heroAt = msg.heroAt || 0; } }
+      if (pl) { if (msg.team !== undefined) pl.team = msg.team; if (msg.hero !== undefined) { pl.hero = msg.hero; pl.heroAt = msg.heroAt || 0; } if (msg.ready !== undefined) pl.ready = msg.ready; }
+      if (state === State.PICK && lan.players.length && lan.players.every(pl2 => pl2.ready)) { act('start'); return; }
       if (msg.hero === chosenHero) resolveHeroConflict(msg.heroAt || 0, msg.from);
       renderLobby(); return;
     }
+    if (msg.t === 'pickStart') { if (state === State.PICK) act('start'); return; }
     if (msg.t === 'lobbyStart') {
       if (msg.gameMode) gameMode = msg.gameMode;
       if (msg.teamSize) teamSize = msg.teamSize;
@@ -6662,12 +6671,19 @@
       if(netIntent!=='single' && lan.mode===netIntent && lan.status!=='connected' && lan.status!=='waiting'){renderLobby();return;}
       if(netIntent!=='single' && !lan.lobbyStarted){renderLobby('<span class="warn">先在大厅等双方队伍有人，房主点开局选角色。</span>');return;}
     }
-    if(action==='confirm' && state===State.PICK){if(!lobbyCanStart())return;action='start';}
-    if(action.startsWith('page:') && state===State.PICK){
-      const pageSize=width/height<1.07?8:10, pages=Math.ceil(HEROES.length/pageSize);
-      heroPage=(heroPage+(action==='page:next'?1:-1)+pages)%pages;
-      buildButtons();dirty=true;return;
+    if(action==='pickCancel' && state===State.PICK){pickReady=false;const me=lan.players.find(pl=>pl.id===lan.id);if(me)me.ready=false;lanSend({t:'hello',role:lan.role,team:lan.myTeam??(lan.role==='host'?0:1),hero:chosenHero,heroAt:lan.heroAt,ready:false});buildButtons();dirty=true;return;}
+    if(action==='confirm' && state===State.PICK){
+      if(!lobbyCanStart())return;
+      pickLocked=true; pickReady=true;
+      const me=lan.players.find(pl=>pl.id===lan.id); if(me){me.ready=true;me.hero=chosenHero;}
+      if(lan.mode==='single'){action='start';}
+      else{
+        lanSend({t:'hello',role:lan.role,team:lan.myTeam??(lan.role==='host'?0:1),hero:chosenHero,heroAt:lan.heroAt,ready:true});
+        if(lan.players.length && lan.players.every(pl=>pl.ready)){lanSend({t:'pickStart'});action='start';}
+        else{buildButtons();dirty=true;return;}
+      }
     }
+if(action.startsWith('page:') && state===State.PICK){return;} // 一面20个不翻页
     if (action.startsWith('hero:')) { if (state!==State.PICK) return; pickHero(Number(action.slice(5))); buildButtons(); dirty=true; return; }
     if (action==='inventory') return openBooks(false);
     if (action==='site') return distanceTo(duel.player,MAP.altar)<=165?invokeAltar():openBooks(true);
@@ -6722,6 +6738,7 @@
     state = next;
     resetInput();
     if (state === State.START || state === State.PICK) duel = null;
+    if (state === State.PICK) { pickReady=false; pickLocked=false; pickEndsAt=Date.now()+60000; }
     if (changeScene) {syncLobbyVisibility();renderBackground();}
     if (action === 'start') {
       elapsedTicks = 0;
@@ -7076,6 +7093,7 @@
   let frameErrors=0;
   function frame(now) {
     requestAnimationFrame(frame);
+    if (state === State.PICK) { dirty = true; if (pickEndsAt && Date.now() >= pickEndsAt) { pickEndsAt = 0; act('start'); } }
     try {
       advance(now);
       frameErrors=0;
