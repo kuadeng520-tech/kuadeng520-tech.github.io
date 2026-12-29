@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <title>权 · v2026.12.29-不开打修复版</title>
+  <title>权 · v2026.12.29-坦克攻击修复版</title>
   <style>
     * { box-sizing: border-box; }
     html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #041713; }
@@ -73,7 +73,7 @@
   <div id="lobbyInfo">
     <div class="desktopGuide">WASD 移动 · 鼠标转视角 · 左键攻击 · Q/E/R 技能 · T 回城 · B 野外商店</div>
     <div class="mobileGuide">左摇杆移动 · 拖动环视 · 双指缩放</div>
-    <small>权 v2026.12.29-不开打修复版</small>
+    <small>权 v2026.12.29-坦克攻击修复版</small>
   </div>
   <div id="lobbyPanel"></div>
 </div>
@@ -2337,6 +2337,13 @@
     if (actor.hero && RANGED.has(actor.hero.cls)) {
       spec.range = actor.hero.range; spec.arc = 40; spec.ranged = true;
       spec.damage = Math.round(spec.damage * 1.35);
+    } else if (actor.hero) {
+      // 近战（坦克/战士）：射程=英雄射程+武器长度，坦克盾锤横扫弧度更大，前冲贴身
+      const tank = actor.hero.cls === '坦克';
+      spec.range = Math.max(base.range, actor.hero.range + (tank ? 58 : 44));
+      spec.arc = Math.max(base.arc, tank ? 168 : 138);
+      if (!automatic) spec.drive = Math.max(spec.drive, tank ? 46 : 38);
+      if (tank) spec.damage = Math.round(spec.damage * 1.18);
     }
     if(!beginAttack(actor,spec,rate))return false;
     actor.punchSide=spec.side;
@@ -2536,7 +2543,7 @@
     const moveX = forward * Math.cos(yaw) - across * Math.sin(yaw);
     const moveY = forward * Math.sin(yaw) + across * Math.cos(yaw);
     const guard = input.guardEdge || touch.guarding || keys.has('ShiftLeft') || keys.has('ShiftRight');
-    if(jungle && target && distanceTo(actor,target)>heroRange(actor)+130+target.radius)target=null;
+    if(jungle && target && distanceTo(actor,target)>Math.max(heroRange(actor)+130,300)+target.radius)target=null;
     if (!actor.stun && !actor.attack && !actor.roll) {
       // 玩家不按键绝不自己打：无自动攻击，普攻/技能只认输入指令
       if (jungle) {
@@ -5267,8 +5274,13 @@
   const bodyStates=new WeakMap();
   function poseActor(draw,actor) {
     const {shape,link}=draw;
-    const palette=actor.material || costumes[actor.type] || costumes.warrior;
-    const scale=actor.scale || 1, posX=actor.posX, posZ=actor.posY, level=floorHeight(posX,posZ);
+    // 我方（玩家+AI队友+我方小兵）与联机真人是人形；敌方AI/敌方小兵/野怪是怪物造型
+    const monster=!actor.human && !actor.remoteId && !actor.structure && actor.team!==duel.playerTeam;
+    const cls=actor.hero?.cls;
+    const basePalette=actor.material || costumes[actor.type] || costumes.warrior;
+    const palette=monster&&actor.hero?{...basePalette,skin:actor.hero.dark,muscle:actor.hero.dark,cloth:actor.hero.dark,dark:actor.hero.dark,trim:actor.hero.color}:basePalette;
+    const monsterScale=monster&&actor.hero?({'坦克':1.2,'战士':1.06,'射手':.94,'法师':1.02,'辅助':.97}[cls]||1):monster?.96:1;
+    const scale=(actor.scale || 1)*monsterScale, posX=actor.posX, posZ=actor.posY, level=floorHeight(posX,posZ);
     const facing=Number.isFinite(actor.facing)?actor.facing:0;
     let motion=bodyStates.get(actor);
     if(!motion){motion={facing,lastX:posX,lastZ:posZ,step:0,death:0};bodyStates.set(actor,motion);}
@@ -5353,8 +5365,8 @@
     const blocky=actor.type==='golem'&&!actor.hero;
     const muscle=blocky?'rock':'round';
     const headgear=look?look.hair:-1;
-    if(look?.cape)oval3(chest(-17,76,0),5,36,19*physique,look.cape,false,0,'leaf');
-    if(actor.hero && (actor.hero.cls==='法师'||actor.hero.cls==='辅助'))
+    if(look?.cape&&!monster)oval3(chest(-17,76,0),5,36,19*physique,look.cape,false,0,'leaf');
+    if(actor.hero && !monster && (actor.hero.cls==='法师'||actor.hero.cls==='辅助'))
       oval3(point(0,32+bob,0),17*physique,32,20*physique,palette.cloth,false,0,'log');
     for(const flank of [-1,1]){
       const step=stride*flank, speed=Math.hypot(actor.velX,actor.velY)||1;
@@ -5407,7 +5419,21 @@
       if(headgear===2)oval3(chest(-9,92,0),6,26,10,palette.hair,false,0,'leaf');
       if(headgear===5)for(const flank of [-1,1])bone(chest(-4,118,flank*8),chest(-14,86+stride*5,flank*15),4.6,palette.hair,'leaf',false,2);
       if(headgear===7)bone(chest(-8,120,0),chest(-26,92+stride*4,0),5,palette.hair,'leaf',false,2.2);
-      if(headgear===6)oval3(chest(1,119,0),11,3,10,accent,false,-twist,'log');
+      if(headgear===6&&!monster)oval3(chest(1,119,0),11,3,10,accent,false,-twist,'log');
+    }
+    if(monster){
+      const horn=cls==='坦克'?30:cls==='法师'?24:cls==='辅助'?20:16;
+      for(const flank of [-1,1]){
+        bone(chest(-2,120,flank*7),chest(-10,120+horn,flank*(16+horn*.5)),5.2,'#e8d9b0','spike',true);
+        bone(chest(0,112,flank*9),chest(-4,104,flank*26),3.4,palette.skin,'spike');
+        bone(chest(13,103,flank*4.5),chest(17,94,flank*5),2.6,'#fff6dd','spike',true);
+        oval3(chest(12,111,flank*4),1.6,1.6,1.6,accent,true,0,'gem');
+      }
+      for(let spike=0;spike<4;spike++)bone(chest(-13,96-spike*11,0),chest(-30-spike*2,104-spike*12,0),4.6,accent,'spike',true);
+      bone(point(-14,52+bob,0),point(-52,34+bob+Math.sin(gait*1.4)*6,Math.sin(gait)*10),5,palette.skin,'spike');
+      bone(point(-52,34+bob+Math.sin(gait*1.4)*6,Math.sin(gait)*10),point(-76,46+bob,Math.sin(gait)*16),3.4,accent,'spike',true);
+      if(cls==='坦克')oval3(chest(-16,84,0),9,26,24,palette.dark,false,0,'rock');
+      if(cls==='法师'||cls==='辅助')oval3(chest(0,138+breathe,0),6,6,6,accent,true,0,'gem');
     }
     for(const flank of [-1,1]){
       if(!far){
@@ -5454,7 +5480,7 @@
         else if(w==='bell'){bone(at(0,-4),at(10,16),2.6,'#7a6410');oval3(at(12,20),8,9,8,gold,true,0,'disc');}
         else if(w==='fist'){oval3(at(7,0),9,8,8,accent,true,0,'rock');}
       }
-      if(fists || actor.boss)bone(fist,[fist[0]+cosine*14*scale,fist[1]+6*scale,fist[2]+sine*14*scale],4.2,'#ffe7af','spike',true);
+      if(fists || actor.boss || monster)bone(fist,[fist[0]+cosine*14*scale,fist[1]+6*scale,fist[2]+sine*14*scale],4.2,'#ffe7af','spike',true);
       if(armor||actor.boss||actor.type==='brute'){
         oval3(shoulder,13*physique*(look?look.shoulder:1),12*physique*(look?look.shoulder:1),13*physique*(look?look.shoulder:1),armor?iron[armor]:'#b58035',true,0,'rock');
         for(let spike=-1;spike<=1;spike++)bone(shoulder,chest(spike*13,109,flank*33*physique),5.3,accent,'spike',true);
@@ -6900,9 +6926,6 @@
     }
     if(!event.repeat && state===State.PICK && (key==='ArrowLeft'||key==='ArrowRight'||key==='PageUp'||key==='PageDown'))
       return act(key==='ArrowLeft'||key==='PageUp'?'page:prev':'page:next');
-    if (state===State.PLAY && (key==='KeyQ'||key==='KeyE')) {
-      event.preventDefault();keys.add(key);return;
-    }
     if(!event.repeat && key==='KeyH' && state===State.PLAY){
       if(!quality)return notify('动态阴影已关');
       shadows=!shadows;notify(`动态阴影：${shadows?'开':'关'}`);dirty=true;return;
