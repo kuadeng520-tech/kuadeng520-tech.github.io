@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <title>权 · v2026.12.29-5v5界面修复版</title>
+  <title>权 · v2026.12.29-不开打修复版</title>
   <style>
     * { box-sizing: border-box; }
     html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #041713; }
@@ -73,7 +73,7 @@
   <div id="lobbyInfo">
     <div class="desktopGuide">WASD 移动 · 鼠标转视角 · 左键攻击 · Q/E/R 技能 · T 回城 · B 野外商店</div>
     <div class="mobileGuide">左摇杆移动 · 拖动环视 · 双指缩放</div>
-    <small>权 v2026.12.29-5v5界面修复版</small>
+    <small>权 v2026.12.29-不开打修复版</small>
   </div>
   <div id="lobbyPanel"></div>
 </div>
@@ -1601,7 +1601,7 @@
     duel.teamKills = [0, 0, 0, 0, 0];
     duel.mode = gameMode;
     duel.teamSize = teamSize;
-    duel.waveAt = 600;
+    duel.waveAt = 1800; // 开局30秒才出第一波兵
     duel.bossStage = 0;
     duel.finalPhase = false;
     duel.feed = [];
@@ -1631,8 +1631,9 @@
       const base = MAP.bases[team];
       const dir = team === 0 ? 1 : -1;
       actor.team = team;
-      actor.posX = base.posX + dir * (slot % 2) * 120;
-      actor.posY = base.posY - dir * Math.floor(slot / 2) * 120;
+      actor.posX = base.posX + dir * (slot % 2) * 190;
+      actor.posY = base.posY - dir * Math.floor(slot / 2) * 190;
+      actor.protection = 600; // 开局出生保护10秒
       actor.facing = Math.atan2(-base.posY, -base.posX);
     };
     prepareHero(duel.player, chosenHero);
@@ -1641,7 +1642,7 @@
     if (gameMode === 'solo') { duel.player.team = 0; duel.player.posX = 0; duel.player.posY = 1250; duel.player.facing = -Math.PI / 2; }
     const allyClasses = [0, 4, 2, 3, 1].filter(b => b !== Math.floor(chosenHero / 4));
     for (let index = 0; index < (gameMode === 'team' ? teamSize - 1 : 0); index++) {
-      const ally = fighter(['warrior', 'swift', 'brute', 'hunter'][index]);
+      const ally = fighter(['warrior', 'swift', 'brute', 'hunter'][index % 4]);
       Object.assign(ally, { rival: true, ally: true, index, talents: 0, destination: index * 2 });
       prepareHero(ally, pickUnused(allyClasses[index % allyClasses.length]));
       ally.title = ally.hero.name;
@@ -1650,7 +1651,7 @@
     }
     const rivalCount = gameMode === 'solo' ? 4 : Math.max(0, teamSize - (lan.mode !== 'single' && lan.status === 'connected' ? 1 : 0));
     for (let index = 0; index < rivalCount; index++) {
-      const rival = fighter(['warrior', 'swift', 'brute', 'hunter'][index]);
+      const rival = fighter(['warrior', 'swift', 'brute', 'hunter'][index % 4]); // 第5名AI不能落到默认player类型
       Object.assign(rival, { rival: true, index: index + 4, talents: 0, destination: index * 2 + 1 });
       prepareHero(rival, pickUnused(index % 5));
       rival.title = rival.hero.name;
@@ -1951,7 +1952,10 @@
   function earnExperience(amount, player = duel.player) {
     if (player.level >= LEVEL_CAP) { player.gold += Math.round(amount * .6); return; }
     player.xp += amount;
-    while (player.level < LEVEL_CAP && player.xp >= xpNeeded(player.level)) {
+    // AI升级速度与玩家对齐：等级按游戏时间封顶（开局1级，每45秒上限+1）
+    const levelCapNow = player.human ? LEVEL_CAP : Math.min(LEVEL_CAP, 1 + Math.floor(elapsedTicks / (CONFIG.fps * 45)));
+    if (player.level >= levelCapNow) player.xp = Math.min(player.xp, xpNeeded(player.level) - 1);
+    while (player.level < Math.min(LEVEL_CAP, levelCapNow) && player.xp >= xpNeeded(player.level)) {
       player.xp -= xpNeeded(player.level);
       player.level++;
       player.gold += 60; player.wood += 3;
@@ -2072,7 +2076,8 @@
   function finishBattle(victory) {
     if (duel.finish) return;
     const mvp = allHeroes().slice().sort((a, b) => (b.kills - b.deaths) - (a.kills - a.deaths))[0];
-    duel.outcome = (victory ? '丛林称王' : '战斗落败') + (mvp ? ` · MVP ${mvp.title} ${mvp.kills}杀${mvp.deaths}死` : '');
+    duel.victory = victory;
+    duel.outcome = (duel.surrendered ? '本队投降' : victory ? '丛林称王' : '战斗落败') + (mvp ? ` · MVP ${mvp.title} ${mvp.kills}杀${mvp.deaths}死` : '');
     duel.finish = CONFIG.feedback.finishTime;
     sound(victory ? 'victory' : 'loss');
     resetInput();
@@ -2511,12 +2516,12 @@
     const guard = input.guardEdge || touch.guarding || keys.has('ShiftLeft') || keys.has('ShiftRight');
     if(jungle && target && distanceTo(actor,target)>heroRange(actor)+130+target.radius)target=null;
     if (!actor.stun && !actor.attack && !actor.roll) {
-      const automatic = !guard && !input.commands.length && target && distanceTo(actor, target) < heroRange(actor) + target.radius;
+      // 玩家不按键绝不自己打：无自动攻击，普攻/技能只认输入指令
       if (jungle) {
-        if (target && (automatic || guard || input.commands.length)) actor.facing = directionTo(actor, target);
+        if (target && (guard || input.commands.length)) actor.facing = directionTo(actor, target);
         else if (moveX || moveY) actor.facing = Math.atan2(moveY, moveX);
         else if (guard || input.commands.length) actor.facing = yaw;
-      } else if (input.aim && !automatic) {
+      } else if (input.aim && !input.commands.length) {
         const deltaX = input.aim.posX - view.centerX - actor.posX * view.scale;
         const deltaY = input.aim.posY - view.centerY - actor.posY * view.scale;
         if (Math.hypot(deltaX, deltaY) > 3) actor.facing = Math.atan2(deltaY, deltaX);
@@ -2529,8 +2534,8 @@
       else if (command?.kind === 'roll') beginRoll(actor, moveX, moveY);
       else if (command?.kind === 'heavy') {
         if (heroStrike(actor, CONFIG.heavy, false)) actor.chainTime = 0;
-      } else if (command?.kind === 'light' || automatic) {
-        if (heroStrike(actor, CONFIG.lights[actor.chain], automatic)) {
+      } else if (command?.kind === 'light') {
+        if (heroStrike(actor, CONFIG.lights[actor.chain], false)) {
           const spec = actor.attack.spec;
           actor.chain = (actor.chain + 1) % CONFIG.lights.length;
           actor.chainTime = Math.ceil((spec.windup + spec.active + spec.recovery) / (actor.attack.rate || 1)) + CONFIG.chainWindow;
@@ -3016,7 +3021,7 @@
         const xp = (32 + rank * 8) * (actor.elite ? 2 : 1);
         killer.gold += coins;
         killer.wood += rank > 2 ? 3 : 2;
-        earnExperience(xp, killer);
+        earnExperience(killer.human ? xp : Math.round(xp * .55), killer);
         if (killer.human) {
           duel.kills++;
           duel.score += actor.stats.score;
@@ -3078,6 +3083,7 @@
     if (actor.health > actor.maxHealth * .72) actor.fleeing = false;
     const nearestFoe = foes.sort((a, b) => distanceTo(actor, a) - distanceTo(actor, b))[0];
     const foeGap = nearestFoe ? distanceTo(actor, nearestFoe) : 9999;
+    const earlyGame = elapsedTicks < CONFIG.fps * 90; // 前90秒只刷野发育，不冲基地不追人
     const cls = actor.hero.cls;
     let target = null, chase = false;
     if (actor.fleeing) {
@@ -3100,7 +3106,7 @@
         .filter(o => distanceTo(o, threatened) < 760)
         .sort((a, b) => distanceTo(a, actor) - distanceTo(b, actor))[0] || threatened;
       chase = true;
-    } else if (nearestFoe && actor.level >= nearestFoe.level - 2 && (foeGap < 560 || (foeGap < 980 && nearestFoe.health < nearestFoe.maxHealth * .38) ||
+    } else if (!earlyGame && nearestFoe && actor.level >= nearestFoe.level - 2 && (foeGap < 560 || (foeGap < 980 && nearestFoe.health < nearestFoe.maxHealth * .38) ||
         (mates.some(m => distanceTo(m, nearestFoe) < 560) && foeGap < 900))) {
       target = nearestFoe; chase = true;
     } else {
@@ -3110,13 +3116,14 @@
       if (!target) {
         const ownHalf = duel.camps.filter(site => !site.cooldown && site.members.some(m => m.health) &&
           (gameMode === 'solo' || Math.sign(site.posX) === Math.sign(base.posX)));
-        const camp = (ownHalf.length ? ownHalf : duel.camps.filter(site => !site.cooldown && site.members.some(m => m.health)))
-          .sort((a, b) => distanceTo(a, actor) - distanceTo(b, actor))[0];
+        // 每名AI分一个营地散开刷野，不挤出生点不抢同一营地
+        const pool = ownHalf.length ? ownHalf : duel.camps.filter(site => !site.cooldown && site.members.some(m => m.health));
+        const camp = pool.length ? pool[(actor.destination || 0) % pool.length] : null;
         target = camp?.members.filter(m => m.health).sort((a, b) => distanceTo(a, actor) - distanceTo(b, actor))[0];
       }
       // 发育够了跟兵线推进敌方塔/基地
       if (actor.gold >= 650 && distanceTo(actor, nearestShop(actor)) > 200) target = nearestShop(actor);
-      else if (!target || actor.level >= 8) {
+      else if (!earlyGame && (!target || actor.level >= 8)) {
         const tower = duel.structures.filter(st => st.team !== actor.team && st.health)
           .sort((a, b) => distanceTo(a, actor) - distanceTo(b, actor))[0];
         const minionsNear = tower ? duel.minions.filter(m => m.team === actor.team && m.health && distanceTo(m, tower) < 520).length : 0;
@@ -3125,6 +3132,7 @@
       }
     }
     if (!target) target = base;
+    if (earlyGame && gameMode === 'team' && distanceTo(target, enemyBase) < 1100) target = base;
     const distance = distanceTo(actor, target);
     actor.facing = directionTo(actor, target);
     const range = heroRange(actor);
@@ -3151,7 +3159,7 @@
       for (let i = 0; i < 4; i++) {
         const m = fighter(i === 3 ? 'brute' : 'warrior');
         Object.assign(m, { minion: true, team, title: team === duel.playerTeam ? '我方小兵' : '敌方小兵',
-          posX: base.posX + dir * 60, posY: base.posY - dir * (i - 1.5) * 56,
+          posX: base.posX + dir * (240 + i * 70), posY: base.posY - dir * (160 + (i - 1.5) * 90),
           health: i === 3 ? 420 : 240, maxHealth: i === 3 ? 420 : 240, armor: 4, attackPower: 16,
           scale: i === 3 ? 1.05 : .88, radius: 22, slot: i, wait: i * 8 });
         m.material = { ...(costumes.warrior), cloth: team === 0 ? '#145c3a' : '#7a1f1f', trim: team === 0 ? '#5cffa8' : '#ff7a5c' };
@@ -3222,12 +3230,19 @@
       const foes = [...allHeroes().filter(h => h.team !== m.team && h.health),
         ...duel.minions.filter(o => o.team !== m.team && o.health),
         ...duel.structures.filter(st => st.team !== m.team && st.health)];
-      const target = foes.sort((a, b) => {
+      const target = foes.filter(a => distanceTo(m, a) < 760).sort((a, b) => {
         const da = distanceTo(m, a) - (a.structure ? 260 : a.minion ? 120 : 0);
         const db = distanceTo(m, b) - (b.structure ? 260 : b.minion ? 120 : 0);
         return da - db;
       })[0];
-      if (!target) continue;
+      if (!target) { // 无近敌沿中路兵线推进，不堆基地不乱追人
+        const lane = { posX: (m.slot - 1.5) * 60, posY: (1.5 - m.slot) * 60 };
+        const dest = Math.hypot(m.posX, m.posY) > 700 ? lane : MAP.bases[1 - m.team];
+        m.facing = directionTo(m, dest); m.pace = 1; m.stride += .22;
+        if (m.wait) m.wait--;
+        steer(m, dest.posX - m.posX, dest.posY - m.posY, 168);
+        continue;
+      }
       const gap = distanceTo(m, target);
       m.facing = directionTo(m, target);
       m.pace = gap > 80 ? 1 : 0;
@@ -3346,6 +3361,7 @@
       if (!actor.health || (actor.camp && !actor.camp.awake)) continue;
       tickActor(actor);
       if (actor.human || actor.protection) continue;
+      if (actor.team !== undefined && actor.team === player.team) continue;
       const distance = distanceTo(player, actor);
       if (distance < nearestDistance) { nearestDistance = distance; nearest = actor; }
     }
@@ -4079,33 +4095,33 @@
   function drawRpgHud(ctx) {
     const player=duel.player, {scale,bottom,center,scoreY,controlsY}=hudMetrics();
     local(ctx,13*scale,13*scale,scale);
-    bevel(ctx,0,0,352,168,15,'#041c18ed','#c79d53',2);
-    label(ctx,`${player.hero.name}·${player.hero.cls}  Lv.${player.level}`,16,23,20,ivory,900,'left');
-    label(ctx,`${Math.round(fpsNow)} FPS · ${frameMs.toFixed(1)}ms`,336,44,14,'#8df8ce',700,'right');
-    label(ctx,`★ ${player.stars}　金 ${player.gold}　木 ${player.wood}`,336,23,17,gold,800,'right');
+    bevel(ctx,0,0,352,286,15,'#041c18ed','#c79d53',2);
+    label(ctx,`${player.hero.name}·${player.hero.cls}  Lv.${player.level}`,16,22,20,ivory,900,'left');
+    label(ctx,`★ ${player.stars}　金 ${player.gold}　木 ${player.wood}`,336,22,17,gold,800,'right');
+    label(ctx,`${Math.round(fpsNow)} FPS · ${frameMs.toFixed(1)}ms`,336,42,13,'#8df8ce',700,'right');
     const bars=[[player.health,player.maxHealth,'#239c72','生命'],[Math.ceil(player.energy),100,'#bd8527','体力'],[player.xp,xpNeeded(player.level),'#377bc0','经验']];
     bars.forEach(([value,total,color,name],index)=>{
-      const top=43+index*24;
+      const top=54+index*24;
       ctx.fillStyle='#0a0f10';ctx.fillRect(15,top,322,20);
       ctx.fillStyle=color;ctx.fillRect(15,top,322*value/total,20);
       label(ctx,`${name}   ${value} / ${total}`,176,top+10,15,'#fff8df');
     });
     const [strength,agility,intelligence]=player.attributes;
-    label(ctx,`力量 ${strength}　 敏捷 ${agility}　 智力 ${intelligence}`,176,126,17,ivory);
-    label(ctx,`攻 ${player.attackPower}　速 ${(60/21*player.haste).toFixed(1)}　甲 ${player.armor.toFixed(1)}　回复 ${player.regen.toFixed(1)}/秒`,176,150,15,'#9cdcc3');
+    label(ctx,`力量 ${strength}　 敏捷 ${agility}　 智力 ${intelligence}`,176,138,17,ivory);
+    label(ctx,`攻 ${player.attackPower}　速 ${(60/21*player.haste).toFixed(1)}　甲 ${player.armor.toFixed(1)}　回复 ${player.regen.toFixed(1)}/秒`,176,160,15,'#9cdcc3');
     const cdLeft=Math.ceil((player.skillCd||0)/60);
     const skillLine=[['Q',player.cdQ,1,Q_NAMES[player.hero.cls]],['E',player.cdE,3,E_NAMES[player.hero.cls]],['R',player.skillCd,5,player.hero.active.name]]
       .map(([k,cd,need,name])=>player.level<need?`${k} ${name} ${need}级解锁`:cd>0?`${k} ${name} ${Math.ceil(cd/60)}s`:`${k} ${name} 就绪`).join('　');
-    label(ctx,skillLine,10,186,14,'#c8e8ff',800,'left',fontFamily,335);
-    if(player.recall)label(ctx,`回城读条 ${Math.ceil(player.recall/60)} 秒（被打断）`,10,250,16,'#92ffc2',900,'left');
-    label(ctx,`被动 ${player.hero.passive.name}　R ${player.hero.active.name}${cdLeft?` · 冷却 ${cdLeft}s`:' · 就绪'}${player.shieldHp>0?`　护盾 ${Math.ceil(player.shieldHp)}`:''}`,10,168,14.5,cdLeft?'#a8b8a8':'#ffe9a8',800,'left',fontFamily,335);
+    label(ctx,skillLine,10,204,14,'#c8e8ff',800,'left',fontFamily,335);
+    if(player.recall)label(ctx,`回城读条 ${Math.ceil(player.recall/60)} 秒（被打断）`,10,270,16,'#92ffc2',900,'left');
+    label(ctx,`被动 ${player.hero.passive.name}${player.shieldHp>0?`　护盾 ${Math.ceil(player.shieldHp)}`:''}`,10,182,14.5,'#ffe9a8',800,'left',fontFamily,335);
     const buildNames=Object.keys(player.builds||{});
     const quest=QUESTS[duel.questIndex];
-    label(ctx,quest?`任务：${quest[0]} · ${quest[1]}`:'任务：全部完成，挑战兽王！',10,190,15,'#ffe9a8',700,'left',fontFamily,335);
+    label(ctx,quest?`任务：${quest[0]} · ${quest[1]}`:'任务：全部完成，挑战兽王！',10,226,15,'#ffe9a8',700,'left',fontFamily,335);
     const gear=player.gear.map(id=>itemData[id].name);
-    if(gear.length)label(ctx,`装备 ${gear.length} · ${gear.slice(-3).join(' ')}`,10,209,14,'#a8d8ff',600,'left',fontFamily,335);
-    if(buildNames.length)label(ctx,`流派：${buildNames.slice(-2).join(' · ')}`,10,231,15,'#ffd76a',800,'left',fontFamily,236);
-    if(duel.combo>1)label(ctx,`${duel.combo} 连击`,342,231,18,gold,900,'right');
+    if(gear.length)label(ctx,`装备 ${gear.length} · ${gear.slice(-3).join(' ')}`,10,248,14,'#a8d8ff',600,'left',fontFamily,335);
+    else if(buildNames.length)label(ctx,`流派：${buildNames.slice(-2).join(' · ')}`,10,248,15,'#ffd76a',800,'left',fontFamily,335);
+    if(duel.combo>1&&!player.recall)label(ctx,`${duel.combo} 连击`,342,270,18,gold,900,'right');
     ctx.restore();
     local(ctx,width-245*scale,15*scale,scale);miniMap(ctx);
     label(ctx,lanPill.hidden?'◆ 营地 商商店 祭兽王 基基地':lanPill.textContent,113,176,14,ivory,700,'center',fontFamily,225);ctx.restore();
@@ -4293,7 +4309,15 @@
     local(ctx, 0, -171, .77);
     crest(ctx);
     ctx.restore();
-    inscription(ctx, state === State.PAUSE ? '战斗暂停' : duel.outcome || '本局结算', -71, 40, 5, ivory);
+    if (state === State.RESULT) {
+      const win = duel.victory;
+      glow(ctx, 0, -235, 520, 300, win ? '#ffcf5c66' : '#ff4a3c44', '#00000000');
+      label(ctx, win ? '胜 利' : '失 败', 0, -232, 118, win ? '#ffd76a' : '#ff7a5c', 900, 'center', '"STKaiti","KaiTi","Microsoft YaHei",serif');
+      label(ctx, win ? '✦ 大获全胜 ✦' : duel.surrendered ? '本队投降' : '虽败犹荣', 0, -158, 24, win ? '#ffe9a8' : '#ffb08a', 800);
+    }
+    inscription(ctx, state === State.PAUSE ? (duel.surrenderAsk ? '确认投降？' : duel.surrenderVoteAsk ? '队友发起投降' : '战斗暂停') : duel.outcome || '本局结算', -71, 40, 5, ivory);
+    if (state === State.PAUSE && (duel.surrenderAsk || duel.surrenderVoteAsk))
+      label(ctx, duel.surrenderVoteAsk ? '同意投降还是拒绝继续战斗？' : (lan.mode === 'single' ? '投降后本局直接判负结算' : '确认后发起队友投票，过半同意才投降'), 0, 28, 16, '#ffb08a', 700);
     flourish(ctx, 118, 193, -71, gold);
     const player=duel.player;
     label(ctx, `${player.hero.name} Lv.${player.level}　力敏智 ${player.attributes.join('/')}　★ ${player.stars}`,0,-33,18,gold);
@@ -5871,9 +5895,14 @@
       }
     } else if (state === State.PAUSE || state === State.RESULT) {
       const scale = dialogScale(), paused = state === State.PAUSE;
-      add(paused ? 'resume' : 'start', paused ? '继续战斗' : '再来一局', 'primary', width / 2, height / 2 + 67 * scale, scale * .93);
-      add(paused ? 'end' : 'home', paused ? '结束本局' : '返回主页', 'secondary', width / 2, height / 2 + 165 * scale, scale);
-      if (paused) add('surrender', '投降', 'secondary', width / 2, height / 2 + 245 * scale, scale);
+      if (paused && (duel.surrenderAsk || duel.surrenderVoteAsk)) {
+        add('surrenderYes', '确认投降', 'primary', width / 2, height / 2 + 67 * scale, scale * .93);
+        add('surrenderNo', '拒绝 · 继续战斗', 'secondary', width / 2, height / 2 + 165 * scale, scale);
+      } else {
+        add(paused ? 'resume' : 'start', paused ? '继续战斗' : '再来一局', 'primary', width / 2, height / 2 + 67 * scale, scale * .93);
+        if (paused) add('surrender', '投降', 'secondary', width / 2, height / 2 + 165 * scale, scale);
+        else add('home', '返回主页', 'secondary', width / 2, height / 2 + 165 * scale, scale);
+      }
     }
     const control = ui.control;
     if (state === State.PLAY) {
@@ -5892,7 +5921,7 @@
     [State.START]: { begin: State.PICK },
     [State.PICK]: { start: State.PLAY, home: State.START },
     [State.PLAY]: { pause: State.PAUSE, end: State.RESULT },
-    [State.PAUSE]: { resume: State.PLAY, end: State.RESULT, surrender: State.RESULT },
+    [State.PAUSE]: { resume: State.PLAY, end: State.RESULT },
     [State.RESULT]: { start: State.PICK, home: State.START }
   };
 
@@ -6080,6 +6109,29 @@
       return;
     }
     if (!duel) return;
+    if (msg.t === 'surrender') {
+      if (msg.team === duel.playerTeam) { duel.surrenderVoteAsk = true; if (state === State.PLAY) act('pause'); buildButtons(); announce('队友发起投降，请确认或拒绝'); }
+      else announce('对方队伍正在投票投降…');
+      return;
+    }
+    if (msg.t === 'surrenderVote' && duel.surrenderVote && msg.team === duel.surrenderVote.team) {
+      if (msg.yes) duel.surrenderVote.yes++; else duel.surrenderVote.no++;
+      announce(`投降投票：同意 ${duel.surrenderVote.yes} · 拒绝 ${duel.surrenderVote.no}`);
+      if (duel.surrenderVote.yes >= duel.surrenderVote.need) {
+        duel.surrenderVote = null; duel.surrendered = true;
+        lanSend({ t: 'surrenderDone', team: duel.playerTeam });
+        finishBattle(false); if (state === State.PAUSE) act('end');
+      } else if (duel.surrenderVote.no >= duel.surrenderVote.need) {
+        duel.surrenderVote = null; announce('投降被拒绝，继续战斗！');
+      }
+      return;
+    }
+    if (msg.t === 'surrenderDone') {
+      if (msg.team === duel.playerTeam) { duel.surrendered = true; finishBattle(false); }
+      else finishBattle(true);
+      if (state === State.PAUSE) act('end');
+      return;
+    }
     if (msg.t === 'leave') {
       const gone = duel.remotes.get(msg.from);
       if (gone) { announce(`${gone.title} 离开了房间`); duel.remotes.delete(msg.from); }
@@ -6591,6 +6643,27 @@
       request.catch(() => { canvas.title = '浏览器未允许全屏'; });
       return;
     }
+    if (action === 'surrender' && duel) { duel.surrenderAsk = true; buildButtons(); dirty = true; return; }
+    if (action === 'surrenderNo' && duel) {
+      if (duel.surrenderVoteAsk) lanSend({ t: 'surrenderVote', yes: false, team: duel.playerTeam });
+      duel.surrenderAsk = duel.surrenderVoteAsk = false;
+      announce('拒绝投降，继续战斗！');
+      action = 'resume';
+    }
+    if (action === 'surrenderYes' && duel) {
+      const voting = duel.surrenderVoteAsk;
+      duel.surrenderAsk = duel.surrenderVoteAsk = false;
+      if (voting) { lanSend({ t: 'surrenderVote', yes: true, team: duel.playerTeam }); announce('已同意投降，等待投票结果'); action = 'resume'; }
+      else if (lan.mode === 'single' || !(lan.players || []).some(pl => pl.id !== lan.id && (pl.team ?? 1) === duel.playerTeam)) {
+        duel.surrendered = true; finishBattle(false); action = 'end';
+      } else {
+        const mates = (lan.players || []).filter(pl => (pl.team ?? 0) === duel.playerTeam).length || 2;
+        duel.surrenderVote = { yes: 1, no: 0, need: Math.floor(mates / 2) + 1, team: duel.playerTeam };
+        lanSend({ t: 'surrender', team: duel.playerTeam });
+        announce(`已发起投降投票（1/${mates}），队友确认过半才投降`);
+        action = 'resume';
+      }
+    }
     const next = transitions[state][action];
     if (!next) return;
     if (next !== State.PLAY) unlockPointer();
@@ -6599,7 +6672,6 @@
     resetInput();
     if (state === State.START || state === State.PICK) duel = null;
     if (changeScene) {syncLobbyVisibility();renderBackground();}
-    if (action === 'surrender' && duel) { duel.outcome = '投降 · 战斗落败'; }
     if (action === 'start') {
       elapsedTicks = 0;
       newDuel();
