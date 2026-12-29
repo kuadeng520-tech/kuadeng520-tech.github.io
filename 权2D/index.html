@@ -71,7 +71,7 @@
 <canvas id="game" tabindex="0" aria-label="权，按回车键开始战斗">请使用支持 Canvas 的浏览器打开游戏。</canvas>
 <div id="lobby">
   <div id="lobbyInfo">
-    <div class="desktopGuide">WASD 移动 · 鼠标瞄准 · 左键攻击 · Q/E/R 技能 · T 回城 · B 野外商店</div>
+    <div class="desktopGuide">WASD 走位 · 鼠标瞄准 · 按住左键打怪 · Q/E/R 技能 · T 回城 · B 野外商店</div>
     <div class="mobileGuide">左摇杆移动 · 拖动环视 · 双指缩放</div>
     <small>权 v2026.12.29-2D版</small>
   </div>
@@ -84,9 +84,8 @@
   const canvas = document.getElementById('game');
   const screen = canvas.getContext('2d');
   const stage3d = document.getElementById('jungle3d');
-  let jungle = null, glFailed = true, shadows = true; // 2D版：纯Canvas渲染，不用WebGL
-  const SQUASH = 1; // 纵轴压缩：2D=1纯平面俯视，2.5D=0.72王者/LOL斜俯视
-  const FIGHTER_Y = 0.85;
+  let jungle = null, glFailed = true, shadows = true; // 2D版纯Canvas渲染
+  const SQUASH = 1; const FIGHTER_Y = 0.8; const MOBA = false;
   const orbit = { yaw: .22, targetYaw: .22, pitch: .36, targetPitch: .36, distance: 364, zoom: 364,
     center: null, scene: null, pointers: new Map(), eye: null, forward: null, up: null, right: null };
   const scenery = document.createElement('canvas');
@@ -1623,7 +1622,7 @@
 
   function fitCombatView() {
     const scale = Math.max(width / MAP.width, height / MAP.height,
-      ui.compact ? Math.max(width / 795, height / 1440) : Math.min(width / 1320, height / 804));
+      ui.compact ? Math.max(width / 795, height / 1440) : Math.min(width / 1080, height / 700));
     view = { scale, radiusX: MAP.width / 2 - 89, radiusY: MAP.height / 2 - 132 };
     followPlayer();
   }
@@ -2664,8 +2663,8 @@
     const across = Number(keys.has('KeyD') || keys.has('ArrowRight')) - Number(keys.has('KeyA') || keys.has('ArrowLeft')) + touch.stickX;
     const forward = Number(keys.has('KeyW') || keys.has('ArrowUp')) - Number(keys.has('KeyS') || keys.has('ArrowDown')) - touch.stickY;
     const yaw = jungle ? orbit.yaw : -Math.PI / 2;
-    const moveX = forward * Math.cos(yaw) - across * Math.sin(yaw);
-    const moveY = forward * Math.sin(yaw) + across * Math.cos(yaw);
+    let moveX = forward * Math.cos(yaw) - across * Math.sin(yaw);
+    let moveY = forward * Math.sin(yaw) + across * Math.cos(yaw);
     const guard = input.guardEdge || touch.guarding || keys.has('ShiftLeft') || keys.has('ShiftRight');
     if(jungle && target && distanceTo(actor,target)>Math.max(heroRange(actor)+130,300)+target.radius)target=null;
     const rollIndex = input.commands.findIndex(command => command.kind === 'roll');
@@ -2731,6 +2730,8 @@
     for (let index = input.commands.length - 1; index >= 0; index--) {
       if (--input.commands[index].ttl <= 0) input.commands.splice(index, 1);
     }
+    if (moveX || moveY) input.moveTarget = null;
+    else if (input.moveTarget) { const dx=input.moveTarget.posX-actor.posX, dy=input.moveTarget.posY-actor.posY, dist=Math.hypot(dx,dy); if (dist < 26) input.moveTarget = null; else { moveX=dx/dist; moveY=dy/dist; actor.facing=Math.atan2(dy,dx); } }
     steer(actor, moveX, moveY, actor.speed * Math.min(1, Math.hypot(moveX, moveY)));
   }
 
@@ -7336,7 +7337,7 @@ if(action.startsWith('page:') && state===State.PICK){return;} // 一面20个不�
       if (jungle) return captureOrbit(event);
       event.preventDefault();
       input.aim = { posX: event.clientX, posY: event.clientY };
-      queueAction(event.button === 0 ? 'light' : 'heavy');
+      if (MOBA && event.button === 2) { const wx=(event.clientX-view.centerX)/view.scale, wy=(event.clientY-view.centerY)/(view.scale*SQUASH); input.moveTarget={posX:wx,posY:wy}; duel.rings.push({posX:wx,posY:wy,radius:48,life:26,max:26,color:'#7dffb0'}); } else { input.mouseHeld = event.button === 0 ? 'light' : 'heavy'; queueAction(input.mouseHeld); }
       return;
     }
     if (event.button !== 0) return;
