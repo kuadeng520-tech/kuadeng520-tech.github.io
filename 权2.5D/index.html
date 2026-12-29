@@ -73,7 +73,7 @@
   <div id="lobbyInfo">
     <div class="desktopGuide">WASD/右键移动 · 鼠标瞄准 · 左键攻击 · Q/E/R 技能 · T 回城 · B 野外商店</div>
     <div class="mobileGuide">左摇杆移动 · 拖动环视 · 双指缩放</div>
-    <small>权 v2026.12.29-2.5D边缘视野版</small>
+    <small>权 v2026.12.29-2.5D角色区分版</small>
   </div>
   <div id="lobbyPanel"></div>
 </div>
@@ -1782,7 +1782,7 @@
     refreshStats(actor);
     const look = actor.hero.look;
     actor.material = { ...(costumes[actor.type] || costumes.player), cloth: actor.hero.dark, trim: actor.hero.color,
-      skin: look.skin, muscle: look.skin, hair: look.hairColor };
+      skin: look.skin, muscle: look.skin, highlight: actor.hero.color, hair: look.hairColor };
     if (actor.rival) grantRivalSkill(actor);
   }
 
@@ -3788,6 +3788,69 @@
     ctx.restore();
   }
 
+
+  function drawHeroWeapon(ctx, actor, hand, facing) {
+    const look = actor.hero.look, main = actor.hero.color, dark = actor.hero.dark;
+    const steel = '#d7e3e8', wood = '#6e4526';
+    local(ctx, hand.posX, hand.posY, 1, 1, facing);
+    switch (look.weapon) {
+      case 'shield': paint(ctx,'M-6 -34 L24 -27 L20 18 L2 38 L-20 16 L-23 -25Z',dark,main,3); paint(ctx,'M-12 -24 L12 -20 L9 12 L0 25 L-12 10Z',main); diamond(ctx,0,-2,9,'#fff3c4',dark,2); break;
+      case 'hammer': paint(ctx,'M0 28 L34 -34',null,wood,7); paint(ctx,'M18 -48 L52 -42 L48 -18 L15 -24Z',steel,dark,3); paint(ctx,'M24 -44 L45 -41 L43 -27 L22 -30Z',main); break;
+      case 'axe': paint(ctx,'M-4 34 L30 -38',null,wood,6); paint(ctx,'M24 -44 Q58 -34 48 -2 Q34 -18 22 -12Z',steel,dark,3); paint(ctx,'M30 -36 Q46 -30 43 -14 Q35 -24 27 -22Z',main); break;
+      case 'spear': paint(ctx,'M-24 34 L48 -48',null,wood,5); paint(ctx,'M42 -42 L66 -68 L58 -34Z',steel,main,2.5); paint(ctx,'M38 -38 L24 -22 L42 -24Z',main); break;
+      case 'fist': oval(ctx,8,0,17,15,main,dark); paint(ctx,'M-2 -12 L18 -14 L24 2 L8 12 L-6 4Z','#ffd9a0',dark,2); for(let i=0;i<3;i++)diamond(ctx,2+i*8,-8+i*7,4,'#fff3c4'); break;
+      case 'claw': for(let i=-1;i<=1;i++)paint(ctx,`M0 ${i*8} Q34 ${i*14-8} 54 ${i*20}`,null,steel,5); oval(ctx,0,0,13,12,dark,main); break;
+      case 'dagger': paint(ctx,'M-8 18 L18 -8',null,dark,6); paint(ctx,'M14 -6 L48 -42 L38 -2Z',steel,main,2.5); break;
+      case 'sword': paint(ctx,'M-14 24 L8 2',null,dark,6); paint(ctx,'M4 -2 L58 -58 L48 -6Z',steel,main,2.5); paint(ctx,'M-4 8 L16 -12',null,main,5); break;
+      case 'bow': ctx.beginPath();ctx.arc(8,0,42,-1.25,1.25);ctx.strokeStyle=wood;ctx.lineWidth=6;ctx.stroke();paint(ctx,'M24 -39 L24 39',null,'#f5ead0',2);paint(ctx,'M-18 0 L48 0',null,steel,3);paint(ctx,'M42 -7 L58 0 L42 7Z',main);break;
+      case 'crossbow': paint(ctx,'M-18 0 L46 0',null,wood,8);paint(ctx,'M18 -34 Q42 0 18 34',null,dark,6);paint(ctx,'M8 0 L58 0',null,steel,3);paint(ctx,'M52 -7 L68 0 L52 7Z',main);break;
+      case 'staff': paint(ctx,'M-8 42 L28 -48',null,wood,6);glow(ctx,34,-56,30,30,main+'aa',main+'00');diamond(ctx,34,-56,14,main,'#ffffff',2.5);break;
+      case 'orb': glow(ctx,16,-18,38,38,main+'bb',main+'00');oval(ctx,16,-18,19,19,main,'#ffffff');oval(ctx,9,-26,7,5,'#ffffffcc');break;
+      case 'wand': paint(ctx,'M-10 30 L34 -34',null,dark,5);glow(ctx,42,-42,32,32,main+'bb',main+'00');diamond(ctx,42,-42,13,'#fff3c4',main,2.5);break;
+      case 'scepter': paint(ctx,'M-8 40 L26 -42',null,'#8a6a2a',6);diamond(ctx,32,-52,16,main,'#fff3c4',3);paint(ctx,'M20 -38 L44 -38 L36 -24 L26 -24Z',dark);break;
+      case 'vine': ctx.beginPath();ctx.moveTo(-6,34);ctx.bezierCurveTo(28,18,4,-18,38,-42);ctx.strokeStyle='#3f9e57';ctx.lineWidth=7;ctx.stroke();for(let i=0;i<4;i++)oval(ctx,8+i*8,22-i*17,10,5,main,-.6);break;
+      case 'flower': paint(ctx,'M-6 40 L24 -34',null,'#2e7d4f',5);for(let i=0;i<6;i++){const a=i*TAU/6;oval(ctx,30+Math.cos(a)*13,-46+Math.sin(a)*13,11,7,main,a);}oval(ctx,30,-46,8,8,'#ffe066');break;
+      case 'bell': paint(ctx,'M-6 36 L24 -30',null,wood,5);paint(ctx,'M12 -48 Q34 -58 42 -34 L48 -14 L14 -14 L18 -34Z','#ffd76a',dark,3);oval(ctx,31,-8,7,7,main);break;
+      default: diamond(ctx,18,-12,15,main,dark,3);
+    }
+    ctx.restore();
+  }
+  function drawHeroLook(ctx, actor, project, chest, hips, head, facing, layer) {
+    if (!actor.hero) return;
+    const look = actor.hero.look, main = actor.hero.color, dark = actor.hero.dark, cls = actor.hero.cls;
+    if (layer === 'back') {
+      if (look.cape) paint(ctx,`M${chest.posX-24} ${chest.posY-4} L${chest.posX+22} ${chest.posY-2} L${hips.posX+34} ${hips.posY+58} L${hips.posX-6} ${hips.posY+44} L${hips.posX-38} ${hips.posY+62}Z`,look.cape,main,2.5);
+      if (cls === '射手') { paint(ctx,`M${chest.posX-30} ${chest.posY-18} L${chest.posX-12} ${chest.posY-24} L${chest.posX-6} ${chest.posY+28} L${chest.posX-26} ${chest.posY+32}Z`,'#5a3a20',main,2); for(let i=0;i<3;i++)paint(ctx,`M${chest.posX-27+i*7} ${chest.posY-18} L${chest.posX-34+i*7} ${chest.posY-42}`,null,'#e8eef2',3); }
+      return;
+    }
+    // 职业服装：坦克重甲、战士束带、射手轻甲、法师/辅助长袍，一眼分职业
+    const robe = cls === '法师' || cls === '辅助';
+    paint(ctx,`M${chest.posX-25} ${chest.posY-10} L${chest.posX+25} ${chest.posY-10} L${hips.posX+(robe?34:20)} ${hips.posY+(robe?62:38)} L${hips.posX} ${hips.posY+(robe?72:46)} L${hips.posX-(robe?34:20)} ${hips.posY+(robe?62:38)}Z`,dark,main,3);
+    paint(ctx,`M${chest.posX-18} ${chest.posY-4} L${chest.posX+18} ${chest.posY-4} L${chest.posX+10} ${chest.posY+24} L${chest.posX-10} ${chest.posY+24}Z`,main);
+    if (cls === '坦克') { paint(ctx,`M${chest.posX-27} ${chest.posY-12} H${chest.posX+27} L${chest.posX+20} ${chest.posY+30} H${chest.posX-20}Z`,null,'#d7e3e8',4); diamond(ctx,chest.posX,chest.posY+8,10,'#fff3c4',dark,2); }
+    if (cls === '战士') paint(ctx,`M${chest.posX-24} ${chest.posY+22} L${chest.posX+24} ${chest.posY+4} L${chest.posX+24} ${chest.posY+16} L${chest.posX-24} ${chest.posY+34}Z`,'#fff3c4',dark,1.5);
+    if (cls === '辅助') { ctx.beginPath();ctx.arc(head.posX,head.posY-24,17,0,TAU);ctx.strokeStyle=main;ctx.lineWidth=4;ctx.stroke(); }
+    // 肩甲按角色 shoulder 参数逐个不同
+    for (const side of [-1,1]) {
+      const sx = chest.posX + side * 27, sy = chest.posY - 8, r = 13 * look.shoulder;
+      oval(ctx,sx,sy,r,r*.78,cls==='坦克'?'#aeb9c6':dark,main);
+      oval(ctx,sx-side*3,sy-r*.28,r*.45,r*.24,main);
+      if (cls === '坦克') paint(ctx,`M${sx-r} ${sy+2} L${sx} ${sy-r-8} L${sx+r} ${sy+2}Z`,'#d7e3e8',dark,2);
+    }
+    // 发型 0-7 逐个不同：短发/冲天/长发/马尾/爆炸/双髻/寸头/披肩
+    local(ctx,head.posX,head.posY,Math.cos(facing)<0?-1:1,1);
+    const hc = look.hairColor;
+    if (look.hair===0) paint(ctx,'M-15 -6 Q-12 -22 4 -21 Q17 -18 14 -4 Q4 -11 -15 -6Z',hc,main,2);
+    else if (look.hair===1) paint(ctx,'M-14 -4 L-8 -30 L-1 -16 L5 -36 L10 -15 L17 -27 L14 -3 Q0 -10 -14 -4Z',hc,main,2);
+    else if (look.hair===2) paint(ctx,'M-16 -8 Q-8 -24 8 -20 Q18 -12 14 24 L6 10 L-4 26 L-12 8Z',hc,main,2);
+    else if (look.hair===3) { paint(ctx,'M-15 -6 Q-8 -22 10 -19 Q17 -10 12 -3 Q0 -10 -15 -6Z',hc,main,2); paint(ctx,'M-12 -16 Q-34 -4 -28 30 L-16 18 L-8 -8Z',hc,main,2); oval(ctx,-13,-17,6,6,main); }
+    else if (look.hair===4) { for(let i=0;i<7;i++){const a=-2.7+i*.48;oval(ctx,Math.cos(a)*14,-12+Math.sin(a)*10,10,9,hc);} oval(ctx,0,-20,15,12,hc); }
+    else if (look.hair===5) { paint(ctx,'M-15 -5 Q-8 -21 10 -18 Q16 -10 13 -3 Q0 -10 -15 -5Z',hc,main,2); oval(ctx,-16,-19,9,9,hc,main); oval(ctx,16,-19,9,9,hc,main); }
+    else if (look.hair===6) paint(ctx,'M-14 -7 Q-6 -19 8 -17 Q15 -12 13 -5 Q0 -10 -14 -7Z',hc,main,2);
+    else paint(ctx,'M-17 -6 Q-10 -24 10 -20 Q19 -8 15 18 L7 4 L-5 20 L-14 5Z',hc,main,2);
+    ctx.restore();
+    drawHeroWeapon(ctx, actor, project(30, 20, 84), facing);
+  }
   function paintBody(ctx, actor, rolling) {
     const material = (actor.material && actor.material.shade) ? actor.material : (costumes[actor.type] || costumes.warrior);
     const facing = rolling?.direction ?? actor.facing;
@@ -3844,8 +3907,10 @@
       ctx.restore();
       return;
     }
+    if (actor.hero) ctx.scale(Math.pow(actor.hero.look.w, .55), actor.hero.look.h); // 职业体型：坦克宽壮、射手法师纤细，逐角色不同
     const hips = project(-3, -twist * 3, 57 - dip);
     const chest = project(lean, twist * 7, 101 - dip - swing * 2);
+    drawHeroLook(ctx, actor, project, chest, hips, project(lean + 5, twist * 5, 119 - dip - swing * 2), facing, 'back');
     const near = cosine >= 0 ? 1 : -1;
     function leg(side) {
       const stepIn = attack ? (side === spec.side ? swing * 13 - coil * 5 : -swing * 7) : 0;
@@ -3908,6 +3973,7 @@
     drawHead(ctx, head, material, facing, actor.stride, actor.guarding);
     if (sine >= .55) arm(-near);
     if (sine >= -.62) arm(near);
+    drawHeroLook(ctx, actor, project, chest, hips, head, facing, 'front');
     ctx.restore();
   }
 
@@ -3920,8 +3986,14 @@
       ctx.restore();
     }
     if (!trail && !actor.flash && !charging && !actor.evade && actor.health) {
+      ctx.globalAlpha = 1;
       local(ctx, actor.posX, actor.posY, scale, scale * FIGHTER_Y);
-      paintBody(ctx, actor, actor.roll);
+      try { paintBody(ctx, actor, actor.roll); }
+      catch (e) { // 本体兜底：绝不只剩黑方块
+        oval(ctx,0,-58,30,48,actor.hero?actor.hero.dark:'#315c46',actor.hero?actor.hero.color:'#fff');
+        oval(ctx,0,-122,20,20,actor.hero?actor.hero.look.skin:'#d79564',actor.hero?actor.hero.color:'#fff');
+        if(actor.hero)label(ctx,actor.hero.name,0,-58,22,'#ffffff',900);
+      }
       ctx.restore();
       return;
     }
@@ -4175,11 +4247,11 @@
   function drawNameplate(ctx, actor) {
     const mine = actor.human || actor.team === duel.playerTeam;
     local(ctx, actor.posX, actor.posY - 158 * actor.scale);
-    bevel(ctx, -58, -15, 116, 30, 8, '#10221aeb', mine ? '#3fa9ff' : '#ff3b30', actor.human ? 2.4 : 1.5);
-    label(ctx, `${actor.title || actor.hero?.name || ''} Lv.${actor.level}`, 0, 0, 17, mine ? '#d8efff' : '#ffd2cb', 900);
-    ctx.fillStyle = '#231514'; ctx.fillRect(-58, 18, 116, 9);
+    bevel(ctx, -72, -15, 144, 30, 8, '#10221aeb', mine ? '#3fa9ff' : '#ff3b30', actor.human ? 2.4 : 1.5);
+    label(ctx, `${actor.title || actor.hero?.name || ''}${actor.hero ? '·' + actor.hero.cls : ''} Lv.${actor.level}`, 0, 0, 17, mine ? '#d8efff' : '#ffd2cb', 900);
+    ctx.fillStyle = '#231514'; ctx.fillRect(-72, 18, 144, 9);
     ctx.fillStyle = mine ? '#3fa9ff' : '#ff3b30'; // 队友蓝血条，其他红
-    ctx.fillRect(-58, 18, 116 * Math.max(0, actor.health / actor.maxHealth), 9);
+    ctx.fillRect(-72, 18, 144 * Math.max(0, actor.health / actor.maxHealth), 9);
     ctx.restore();
   }
   function drawCombat(ctx) {
