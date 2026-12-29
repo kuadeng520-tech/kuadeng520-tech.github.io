@@ -73,7 +73,7 @@
   <div id="lobbyInfo">
     <div class="desktopGuide">WASD 移动 · 鼠标转视角 · 左键攻击 · Q/E/R 技能 · T 回城 · B 野外商店</div>
     <div class="mobileGuide">左摇杆移动 · 拖动环视 · 双指缩放</div>
-    <small>权 v2026.12.29-新手教学版</small>
+    <small>权 v2026.12.29-脱困技能栏版</small>
   </div>
   <div id="lobbyPanel"></div>
 </div>
@@ -2250,17 +2250,25 @@
   }
 
   function separate(first, second) {
-    if (invulnerable(first) || invulnerable(second)) return;
-    if (charging(first) || charging(second)) return;
-    const overlap = first.radius + second.radius - distanceTo(first, second);
+    // 软推挤脱困：野怪不重叠压身，玩家可挤出；闪避翻滚穿怪（翻滚者不被顶回，怪被拨开）
+    const dist = distanceTo(first, second);
+    const overlap = first.radius + second.radius + 7 - dist; // 留7点间隙，不贴死
     if (overlap <= 0) return;
-    const direction = directionTo(first, second);
-    const moveX = Math.cos(direction) * overlap / 2, moveY = Math.sin(direction) * overlap / 2;
-    const share = first.boss ? 0 : second.boss ? 2 : 1;
-    first.posX -= moveX * share;
-    first.posY -= moveY * share;
-    second.posX += moveX * (2 - share);
-    second.posY += moveY * (2 - share);
+    const direction = dist > .01 ? directionTo(first, second)
+      : ((first.slot || 0) - (second.slot || 0)) * 1.7 + .6;
+    const mobility = actor => actor.roll ? 0
+      : charging(actor) ? .05
+      : actor.boss ? .08
+      : actor.human ? .16          // 玩家最难被顶动，围困时怪让位
+      : actor.hero ? .45
+      : actor.elite ? .6 : 1;      // 普通野怪最容易被挤开
+    let mFirst = mobility(first), mSecond = mobility(second);
+    if (mFirst + mSecond <= 0) { mFirst = mSecond = .5; }
+    const moveX = Math.cos(direction) * overlap, moveY = Math.sin(direction) * overlap;
+    first.posX -= moveX * mFirst / (mFirst + mSecond);
+    first.posY -= moveY * mFirst / (mFirst + mSecond);
+    second.posX += moveX * mSecond / (mFirst + mSecond);
+    second.posY += moveY * mSecond / (mFirst + mSecond);
     constrain(first);
     constrain(second);
   }
@@ -2658,6 +2666,13 @@
     const moveY = forward * Math.sin(yaw) + across * Math.cos(yaw);
     const guard = input.guardEdge || touch.guarding || keys.has('ShiftLeft') || keys.has('ShiftRight');
     if(jungle && target && distanceTo(actor,target)>Math.max(heroRange(actor)+130,300)+target.radius)target=null;
+    const rollIndex = input.commands.findIndex(command => command.kind === 'roll');
+    if (rollIndex >= 0 && actor.stun && !actor.roll &&
+        duel.enemies.some(e => e.health && !e.hero && distanceTo(actor, e) < 130)) {
+      input.commands.splice(rollIndex, 1);
+      actor.stun = 0; // 被野怪围住时闪避脱困，不被连环眩晕锁死
+      beginRoll(actor, moveX, moveY);
+    }
     const skillIndex = input.commands.findIndex(command => command.kind.startsWith('skill'));
     if (skillIndex >= 0 && !actor.stun && !actor.roll) {
       const [command] = input.commands.splice(skillIndex, 1);
@@ -2806,10 +2821,14 @@
     }
     const slot = duel.orbit + TAU * actor.slot / (actor.camp?.roster.length || 2);
     const flank = actor.slot === 0 && actor.camp && !actor.riposte && !exposedTo(actor);
-    const spacing = commit ? (flank && distance > 155 ? 94 : 0) : tactics.standby + (actor.slot % 2) * 23;
+    const personal = actor.radius + target.radius + 30; // 个人空间：不压到玩家身上围死
+    const spacing = commit ? Math.max(personal, flank && distance > 155 ? 94 : 0)
+      : Math.max(tactics.standby + (actor.slot % 2) * 23, personal);
     let deltaX = target.posX + Math.cos(slot) * spacing - actor.posX;
     let deltaY = target.posY + Math.sin(slot) * spacing - actor.posY;
-    if (commit && inReach) deltaX = deltaY = 0;
+    if (distance < personal - 12) { // 已经贴太近：后退让出脱困口
+      deltaX = actor.posX - target.posX; deltaY = actor.posY - target.posY;
+    } else if (commit && inReach) deltaX = deltaY = 0;
     const pace = Math.min(1, Math.hypot(deltaX, deltaY) / 40);
     steer(actor, deltaX, deltaY, speed * pace * (actor.riposte ? 1.16 : 1));
   }
@@ -2912,7 +2931,7 @@
         if (!actor.attack && !actor.stun) {
           actor.facing = directionTo(actor, rival);
           const gap = distanceTo(actor, rival);
-          steer(actor, rival.posX - actor.posX, rival.posY - actor.posY, gap > 85 ? actor.stats.speed : 0);
+          steer(actor, rival.posX - actor.posX, rival.posY - actor.posY, gap > actor.radius + rival.radius + 34 ? actor.stats.speed : 0);
           if (gap <= 93 && !actor.wait) {
             beginAttack(actor, { ...CONFIG.lights[0], damage: actor.stats.damage, drive: 0, cost: 0, windup: 25, stun: 6 });
             actor.wait = 87;
@@ -3554,11 +3573,12 @@
     coordinateEnemies();
     const living = [...allHeroes(), ...duel.minions, ...enemies].filter(actor => actor.health);
     for (const actor of living) integrate(actor);
-    for (let index = 0; index < living.length; index++) {
-      for (let other = index + 1; other < living.length; other++) {
-        if (Math.abs(living[index].posX - living[other].posX) < 95) separate(living[index], living[other]);
-      }
-    }
+    for (let pass = 0; pass < 3; pass++)
+      for (let index = 0; index < living.length; index++)
+        for (let other = index + 1; other < living.length; other++)
+          if (Math.abs(living[index].posX - living[other].posX) < 180 &&
+              Math.abs(living[index].posY - living[other].posY) < 180)
+            separate(living[index], living[other]);
     checkQuests();
     if (duel.ticks >= duel.eventAt && !duel.finish) {
       duel.eventAt = duel.ticks + 4200 + Math.floor(Math.random() * 1800);
@@ -4223,7 +4243,8 @@
 
   function hudScale(){
     const compact=width/height<1.08;
-    return Math.min(width/(compact?650:1140),height/(compact?894:714),1.45);
+    // 底部技能栏宽784：缩放必须让整条进屏，窄屏也不能裁掉QER
+    return Math.min(width/(compact?650:1140),height/(compact?894:714),width/830,1.45);
   }
 
   function hudMetrics() {
@@ -4322,30 +4343,38 @@
     if(duel.boss)bossBar(ctx,scoreY+(ui.compact?91:117)*scale,scale*.9);
     local(ctx,center,bottom,scale);
     bevel(ctx,-392,-48,784,99,14,'#031815ef','#b49754',1.6);
-    player.slots.forEach((id,index)=>{
-      const across=-238+index*58;
-      skillIcon(ctx,skillData[id],across,-11,44);
-      if(id)label(ctx,`${player.learned[id]}`,across+17,3,14,'white');
-      label(ctx,id?skillData[id].name:`槽 ${index+1}`,across,29,id==='command'?12:14,id?ivory:'#93ac99');
-    });
-    label(ctx,'被动',-93,-38,12,'#93ac99',700);
-    // 主动技能 Q/E/R 常显大图标：名称、冷却、未解锁灰色写等级
-    [['Q',player.cdQ,1,360],['E',player.cdE,3,720],['R',player.skillCd,5,player.hero.active.cd]].forEach(([key,cd,need,full],i)=>{
+    // 主动技能 Q/E/R 先画常显：被动槽任何异常都不能把QER截断成空黑框
+    const heroColor=player.hero?.color||gold, heroCls=player.hero?.cls||'战士';
+    [['Q',player.cdQ,1,360],['E',player.cdE,3,720],['R',player.skillCd,5,player.hero?.active?.cd||840]].forEach(([key,cd,need,full],i)=>{
+      try{
       const across=118+i*76, locked=player.level<need, ready=!locked&&!(cd>0);
-      bevel(ctx,across-34,-42,68,84,12,locked?'#141a17':ready?'#14532d':'#0c2720',locked?'#4a554e':ready?player.hero.color:gold,ready?2.6:1.6);
+      bevel(ctx,across-34,-42,68,84,12,locked?'#141a17':ready?'#14532d':'#0c2720',locked?'#4a554e':ready?heroColor:gold,ready?2.6:1.6);
       label(ctx,key,across-22,-28,17,locked?'#77847a':gold,900);
-      label(ctx,{'坦克':'盾','战士':'剑','射手':'弓','法师':'法','辅助':'心'}[player.hero.cls],across,2,30,locked?'#5f6d62':player.hero.color,900);
+      label(ctx,{'坦克':'盾','战士':'剑','射手':'弓','法师':'法','辅助':'心'}[heroCls]||'剑',across,2,30,locked?'#5f6d62':heroColor,900);
+      const name=player.hero?skillName(player.hero,key):key+'技能';
       if(locked)label(ctx,`${need}级解锁`,across,29,13,'#ffb08a',800);
       else if(cd>0){ctx.fillStyle='#000a';const h=84*Math.min(1,cd/full);ctx.fillRect(across-34,42-h,68,h);
         label(ctx,`${Math.ceil(cd/60)}s`,across,2,24,'#fff',900);
-        label(ctx,skillName(player.hero,key),across,29,12.5,ivory,700,'center',fontFamily,66);}
-      else label(ctx,skillName(player.hero,key),across,29,12.5,ivory,800,'center',fontFamily,66);
+        label(ctx,name,across,29,12.5,ivory,700,'center',fontFamily,66);}
+      else label(ctx,name,across,29,12.5,ivory,800,'center',fontFamily,66);
+      }catch(error){ console.error('QER图标绘制失败',key,error); }
     });
     label(ctx,'主动技能',194,-38,12,gold,800);
+    // 被动6槽：数据归一化，坏id当空槽，逐槽容错不截断
+    const safeSlots=Array.from({length:6},(_,i)=>skillData[player.slots?.[i]]?player.slots[i]:null);
+    safeSlots.forEach((id,index)=>{
+      try{
+      const across=-238+index*58;
+      skillIcon(ctx,id?skillData[id]:null,across,-11,44);
+      if(id)label(ctx,`${player.learned?.[id]||1}`,across+17,3,14,'white');
+      label(ctx,id?skillData[id].name:`槽 ${index+1}`,across,29,id==='command'?12:14,id?ivory:'#93ac99');
+      }catch(error){ console.error('被动槽绘制失败',index,error); }
+    });
+    label(ctx,'被动',-93,-38,12,'#93ac99',700);
     hudButton(ctx,'inventory','技能 I',-338,0,76,57);
     const altar=distanceTo(player,MAP.altar)<165;
     hudButton(ctx,'site',altar?'祭坛 F':'商店 B',348,0,76,57,altar?'#79eac8':gold);
-    const hint=hover.startsWith('slot:')?player.slots[Number(hover.slice(5))]:null;
+    const hintRaw=hover.startsWith('slot:')?player.slots?.[Number(hover.slice(5))]:null; const hint=skillData[hintRaw]?hintRaw:null;
     const status=player.tired?'力竭 · 等待体力恢复':player.counter?'精准格挡 · 反击增伤 60%':duel.raid?'敌方围猎中':`点击技能消耗木材升级　·　${player.level<6?'6 级开启北方祭坛':'北方祭坛按 F 挑战兽王'}`;
     const text=hint?`${skillData[hint].describe(skillPower(hint))} · 升级 ${woodCost(hint)} 木材`:duel.messageTime?duel.message:status;
     bevel(ctx,-330,-96,660,36,11,'#041915dd');label(ctx,text,0,-78,17,gold,700,'center',fontFamily,640);
@@ -4579,9 +4608,9 @@
       glow(ctx, width / 2, height / 2, width * .65, height * .65, '#bd100000', '#bd100000', '#ff2a0077');
       ctx.restore();
     }
-    drawRpgHud(ctx);
-    drawCheatSheet(ctx);
-    drawTutorialCard(ctx);
+    try { drawRpgHud(ctx); } catch(error) { console.error('HUD绘制失败',error); ctx.setTransform(ratio,0,0,ratio,0,0); }
+    try { drawCheatSheet(ctx); } catch(error) { console.error('小抄绘制失败',error); ctx.setTransform(ratio,0,0,ratio,0,0); }
+    try { drawTutorialCard(ctx); } catch(error) { console.error('教学卡绘制失败',error); ctx.setTransform(ratio,0,0,ratio,0,0); }
     if (jungle && !pointerLocked && !touchMode && player.health && !tutorial.active) {
       local(ctx, width / 2, height * .62, hudScale());
       bevel(ctx,-215,-24,430,48,12,'#041915d9',gold,1.4);
