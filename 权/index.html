@@ -73,7 +73,7 @@
   <div id="lobbyInfo">
     <div class="desktopGuide">WASD 移动 · 鼠标转视角 · 左键攻击 · Q/E/R 技能 · T 回城 · B 野外商店</div>
     <div class="mobileGuide">左摇杆移动 · 拖动环视 · 双指缩放</div>
-    <small>权 v2026.12.29-坦克攻击修复版</small>
+    <small>权 v2026.12.29-准星野怪技能版</small>
   </div>
   <div id="lobbyPanel"></div>
 </div>
@@ -93,17 +93,17 @@
   const CONFIG = {
     fps: 60, maxSteps: 6, arenaInset: 28, bodyRadius: 24,
     player: { health: 120, speed: 294, acceleration: 2660, friction: 3150 },
-    energy: { max: 100, regen: 26, delay: 33, recoverAt: 30, tiredSpeed: .48 },
-    roll: { cost: 24, duration: 22, invulnerable: 15, cooldown: 48, distance: 164, trail: 12 },
+    energy: { max: 100, regen: 36, delay: 24, recoverAt: 25, tiredSpeed: .62 }, // 体力只管闪避翻滚，打架不耗体力
+    roll: { cost: 25, duration: 22, invulnerable: 15, cooldown: 48, distance: 164, trail: 12 },
     guard: { arc: 160, speed: .44, drain: 4, cost: 22, reduction: .8, breakStun: 55,
       perfect: 9, retry: 27, parryStun: 75, counterTime: 90, bonus: 1.6, blockStop: 3, parryStop: 7 },
     chainWindow: 39, comboTime: 96, buffer: 13, attackSpeed: .42,
     lights: [
-      { damage: 14, cost: 9, windup: 6, active: 5, recovery: 10, range: 90, arc: 104, side: -1, drive: 24, stun: 16, push: 137, stop: 3, shake: 4, color: '#89ffdf' },
-      { damage: 18, cost: 11, windup: 8, active: 5, recovery: 11, range: 100, arc: 128, side: 1, drive: 30, stun: 19, push: 176, stop: 4, shake: 5, color: '#e3fff6' },
-      { damage: 27, cost: 15, windup: 11, active: 6, recovery: 17, range: 110, arc: 164, side: -1, drive: 40, stun: 29, push: 451, stop: 5, shake: 8, color: '#ffda61' }
+      { damage: 14, cost: 0, windup: 6, active: 5, recovery: 10, range: 90, arc: 104, side: -1, drive: 24, stun: 16, push: 137, stop: 3, shake: 4, color: '#89ffdf' },
+      { damage: 18, cost: 0, windup: 8, active: 5, recovery: 11, range: 100, arc: 128, side: 1, drive: 30, stun: 19, push: 176, stop: 4, shake: 5, color: '#e3fff6' },
+      { damage: 27, cost: 0, windup: 11, active: 6, recovery: 17, range: 110, arc: 164, side: -1, drive: 40, stun: 29, push: 451, stop: 5, shake: 8, color: '#ffda61' }
     ],
-    heavy: { damage: 44, cost: 30, windup: 25, active: 7, recovery: 23, range: 125, arc: 146, side: 1, drive: 47, stun: 38, push: 553, stop: 7, shake: 11, color: '#ff982e', heavy: true },
+    heavy: { damage: 44, cost: 0, windup: 25, active: 7, recovery: 23, range: 125, arc: 146, side: 1, drive: 47, stun: 38, push: 553, stop: 7, shake: 11, color: '#ff982e', heavy: true },
     enemies: {
       warrior: { name: '普通战士', health: 56, speed: 166, damage: 16, range: 104, arc: 114, windup: 28,
         recovery: 26, scale: 1, weight: 1, evade: .15, heavy: .19, score: 100, hue: '#ff7951' },
@@ -139,6 +139,13 @@
   const State = Object.freeze({ START: 'start', PICK: 'pick', PLAY: 'play', PAUSE: 'pause', RESULT: 'result', BOOKS: 'books' });
   let gameMode = 'team', teamSize = 5, // 团队固定一边5个, 房间最多10人
  netIntent = 'single', mouseSens = 1, shakeOn = true;
+  // 准星设置：默认开，样式/大小/颜色可调，存本地
+  const crosshair = { on: true, style: 0, size: 1, color: 0 };
+  try { Object.assign(crosshair, JSON.parse(localStorage.getItem('quan-crosshair') || '{}')); } catch {}
+  const CROSS_STYLES = ['十字', '圆圈点', '叉形', '四角框'];
+  const CROSS_COLORS = ['#5cffa8', '#ffd76a', '#ff5c5c', '#5cd8ff', '#ffffff'];
+  const CROSS_SIZES = [11, 16, 23];
+  function saveCrosshair(){ try { localStorage.setItem('quan-crosshair', JSON.stringify(crosshair)); } catch {} dirty = true; }
   const LEVEL_CAP = 30;
 // 五职业各4名共20名: [名,职业,定位,三围,成长,生命,攻速,移速,主色,暗色,射程,被动[名,述,kind,val],主动[名,冷却秒,述,kind,参数],外观[身高,体宽,发型,肤色,武器,披风,肩甲,发色]]
   const HERO_RAW = [
@@ -1353,9 +1360,9 @@
     flourish(ctx, 91, tall ? 244 : 357, 322, gold);
     inscription(ctx, state === State.PICK ? '选择英雄' : '选择玩法', 321, 24, 5, gold);
     if (state === State.PICK) {
-      const hero=HEROES[chosenHero], left=Math.max(0,Math.ceil((pickEndsAt-Date.now())/1000));
-      label(ctx, `一屏 20 名英雄 · 选中点确认锁定（确认后不能换英雄，可取消准备）· 倒计时 ${left} 秒`, 0, tall ? 372 : 352, 20, gold, 800);
-      label(ctx, `已选 ${hero.name} · ${hero.cls} · ${hero.tag} · 被动 ${hero.passive.name} · Q ${Q_NAMES[hero.cls]} · E ${E_NAMES[hero.cls]} · R ${hero.active.name}${pickReady?' · 已确认，等待全员确认':pickLocked?' · 已锁定，可取消准备后重新确认':''}`, 0, tall ? 1392 : 918, tall ? 21 : 21, '#ffdc92',700,'center',fontFamily,1400);
+      const hero=HEROES[chosenHero];
+      label(ctx, '一屏 20 名英雄 · 选中点确认锁定（确认后不能换英雄，可取消准备）· 全确认直接开，超时自动开', 0, tall ? 372 : 352, 20, gold, 800);
+      label(ctx, `已选 ${hero.name} · ${hero.cls} · ${hero.tag} · 被动 ${hero.passive.name} · Q ${skillName(hero,'Q')} · E ${skillName(hero,'E')} · R ${hero.active.name}${pickReady?' · 已确认，等待全员确认':pickLocked?' · 已锁定，可取消准备后重新确认':''}`, 0, tall ? 1392 : 918, tall ? 21 : 21, '#ffdc92',700,'center',fontFamily,1400);
     } else {
       label(ctx, '打怪升级爆技能书 · 满级 30 级 · 发育成型再 PK 推塔', 0, tall ? 1392 : 918, tall ? 23 : 24, '#ffdc92');
       label(ctx, '先选玩法和房间，再点「开始游戏」选角色', 0, tall ? 1442 : 958, tall ? 24 : 20, '#d8e4d3', 500);
@@ -1943,7 +1950,7 @@
     player.maxHealth = hero.health + strength * 5 + gear.health;
     player.health = player.revive ? 0 : clamp(player.health + player.maxHealth - oldMax, 1, player.maxHealth);
     const primary = [strength, agility, intelligence][CLASS_PRIMARY[hero.cls] ?? 0];
-    player.attackPower = Math.round((8 + primary * .67 + gear.atk) * (1 + skillPower('command', player) / 100) *
+    player.attackPower = Math.round((6 + primary * .42 + gear.atk) * (1 + skillPower('command', player) / 100) *
       (player.buffTime > 0 ? 1 + player.buffDmg / 100 : 1));
     player.haste = hero.rate * (1 + agility * .013) * haste;
     player.speed = Math.round(hero.speed * haste * (hero.passive.kind === 'speed' ? 1 + hero.passive.val / 100 : 1) *
@@ -1954,6 +1961,10 @@
     player.gearLeech = gear.leech + (hero.leech || 0);
   }
 
+  // 1级伤害压低：刚出生打野怪要几下、打人不秒杀；随等级装备技能成长
+  function heroDamageScale(actor) {
+    return actor.hero ? clamp(.46 + .04 * actor.level, .50, 1.66) : 1; // 1级0.50倍，10级0.86，20级1.26，30级1.66
+  }
   function xpNeeded(level) {
     return 76 + (level - 1) * 37;
   }
@@ -2290,7 +2301,7 @@
     }
     if (actor.buffTime > 0 && --actor.buffTime === 0) { actor.buffDmg = actor.buffSpeed = 0; if (actor.hero) refreshStats(actor); }
     if (!actor.chainTime) actor.chain = 0;
-    if (!actor.guarding && !actor.attack && !actor.roll && !actor.regenDelay) {
+    if (!actor.roll && !actor.regenDelay) {
       actor.energy = Math.min(CONFIG.energy.max, actor.energy + CONFIG.energy.regen * STEP);
       if (actor.energy >= CONFIG.energy.recoverAt) actor.tired = false;
     }
@@ -2298,8 +2309,7 @@
   }
 
   function beginAttack(actor, spec, rate = 1) {
-    if (!canSpend(actor, spec.cost)) return false;
-    drain(actor, spec.cost);
+    spec.cost = 0; // 打架不消耗体力，只有闪避翻滚耗体力
     const carry = actor.attack ? punchPose(actor.attack.spec, actor.attack.age).swing : 0;
     actor.attack = { spec, age: 0, rate, carry, hit: new Set(), facing: actor.facing, remainingDrive: spec.drive };
     actor.guarding = false;
@@ -2338,21 +2348,21 @@
   function heroStrike(actor, base, automatic) {
     if (actor.hero) actor.exposed = 180;
     const rate = clamp((actor.smoothHaste || actor.haste || 1) * (actor.rival ? .72 : 1),.4,4);
-    const spec = { ...base, automatic, side: -actor.punchSide, cost: automatic ? 0 : base.cost, drive: automatic ? 0 : base.drive,
-      damage: Math.round(base.damage * actor.attackPower / 14 * (actor.rival ? .62 : 1)),
+    const spec = { ...base, automatic, side: -actor.punchSide, cost: 0, drive: automatic ? 0 : base.drive,
+      damage: Math.max(1, Math.round(base.damage * actor.attackPower / 14 * heroDamageScale(actor) * (actor.rival ? .82 : 1))),
       windup: base.windup + (actor.rival ? 9 / Math.max(rate, .01) : 0),
       stun: actor.rival ? 10 : base.stun, push: automatic ? 66 : base.push };
     if (actor.hero) { spec.weapon = actor.hero.look.weapon; spec.color = actor.hero.color; }
     if (actor.hero && RANGED.has(actor.hero.cls)) {
       spec.range = actor.hero.range; spec.arc = 40; spec.ranged = true;
-      spec.damage = Math.round(spec.damage * 1.35);
+      spec.damage = Math.round(spec.damage * ({'射手':.92,'法师':.95,'辅助':.85}[actor.hero.cls] || 1));
     } else if (actor.hero) {
       // 近战（坦克/战士）：射程=英雄射程+武器长度，坦克盾锤横扫弧度更大，前冲贴身
       const tank = actor.hero.cls === '坦克';
       spec.range = Math.max(base.range, actor.hero.range + (tank ? 58 : 44));
       spec.arc = Math.max(base.arc, tank ? 168 : 138);
       if (!automatic) spec.drive = Math.max(spec.drive, tank ? 46 : 38);
-      if (tank) spec.damage = Math.round(spec.damage * 1.18);
+      if (tank) spec.damage = Math.round(spec.damage * .9);
     }
     if(!beginAttack(actor,spec,rate))return false;
     actor.punchSide=spec.side;
@@ -2419,6 +2429,18 @@
   }
   const Q_NAMES = { '坦克':'震地击', '战士':'裂斩', '射手':'穿云箭', '法师':'法球术', '辅助':'治愈光' };
   const E_NAMES = { '坦克':'坚壁', '战士':'突进', '射手':'翻滚', '法师':'闪烁', '辅助':'护佑' };
+  // 每名英雄 Q/E 专属名（R 为英雄主动），20 人各不相同
+  const QE_NAMES = {
+    '磐岳':['磐石震','磐壁'], '玄甲':['玄铁砸','玄甲壁'], '山魁':['山崩拳','巨躯壁'], '沧澜':['沧澜浪','水幕壁'],
+    '炎拳':['爆炎拳','炎步突'], '狂岚':['狂岚斩','血怒突'], '夜刃':['影刃刺','影遁步'], '裂空':['裂空斩','踏空步'],
+    '青翎':['青翎箭','疾退步'], '疾风':['疾风弩','追风退'], '烬羽':['烬火箭','爆退步'], '寒星':['寒星箭','冰退步'],
+    '雾蛇':['毒蛇弹','雾遁'], '霜语':['霜冻弹','霜闪'], '焰心':['焰心弹','火闪'], '惊雷':['惊雷弹','雷闪'],
+    '血藤':['血藤愈','藤护'], '春晖':['春晖愈','春护'], '星佑':['星辉愈','星护'], '潮汐':['潮汐愈','潮护']
+  };
+  function skillName(hero, slot) {
+    if (slot === 'R') return hero.active.name;
+    return (QE_NAMES[hero.name] || [])[slot === 'Q' ? 0 : 1] || (slot === 'Q' ? Q_NAMES[hero.cls] : E_NAMES[hero.cls]);
+  }
   function castSkill(actor, slot, target) {
     const hero = actor.hero;
     if (!hero || !actor.health || actor.stun || duel.finish) return false;
@@ -2432,13 +2454,13 @@
     const angle = target && target.health ? directionTo(actor, target) : actor.facing;
     actor.facing = angle;
     const scale = 1 + actor.level * .04;
-    floatText(actor, `${slot} ${slot === 'Q' ? Q_NAMES[hero.cls] : E_NAMES[hero.cls]}`, hero.color, 22, 52, 50);
+    floatText(actor, `${slot} ${skillName(hero, slot)}`, hero.color, 22, 52, 50);
     shockwave(actor, 'crush', 14, slot === 'Q' ? 170 : 130, hero.color);
     spray(actor.posX, actor.posY - 36, -Math.PI / 2, hero.color, 18);
     sound(slot === 'Q' ? 'heavy' : 'swing');
     const foes = () => targetsFor(actor).filter(t => t.health);
     if (slot === 'Q') {
-      const dmg = Math.round(actor.attackPower * 1.15 * scale * (actor.rival ? .62 : 1));
+      const dmg = Math.max(1, Math.round(actor.attackPower * 1.05 * scale * heroDamageScale(actor) * (actor.rival ? .82 : 1)));
       if (hero.cls === '辅助') {
         const mates = allHeroes().filter(h => h.team === actor.team && h.health);
         for (const mate of mates) if (distanceTo(actor, mate) < 420) {
@@ -2475,7 +2497,7 @@
     actor.skillCd = Math.round(act.cd * (hero.passive.kind === 'cdr' ? 1 - hero.passive.val / 100 : 1));
     const angle = target && target.health ? directionTo(actor, target) : actor.facing;
     actor.facing = angle;
-    const dmg = Math.round(actor.attackPower * (p.dmg || 0) * (actor.rival ? .62 : 1));
+    const dmg = Math.max(1, Math.round(actor.attackPower * (p.dmg || 0) * heroDamageScale(actor) * (actor.rival ? .82 : 1)));
     floatText(actor, act.name, hero.color, 25, 52, 58);
     shockwave(actor, 'crush', 18, p.radius || 150, hero.color);
     spray(actor.posX, actor.posY - 40, -Math.PI / 2, hero.color, 26);
@@ -2556,9 +2578,9 @@
     if (!actor.stun && !actor.attack && !actor.roll) {
       // 玩家不按键绝不自己打：无自动攻击，普攻/技能只认输入指令
       if (jungle) {
-        if (target && (guard || input.commands.length)) actor.facing = directionTo(actor, target);
-        else if (moveX || moveY) actor.facing = Math.atan2(moveY, moveX);
-        else if (guard || input.commands.length) actor.facing = yaw;
+        // 准星在屏幕中心：攻击/技能朝准星方向（镜头朝向），移动不改朝向可横移打
+        actor.facing = yaw;
+        if (target && angleGap(yaw, directionTo(actor, target)) > .42) target = null;
       } else if (input.aim && !input.commands.length) {
         const deltaX = input.aim.posX - view.centerX - actor.posX * view.scale;
         const deltaY = input.aim.posY - view.centerY - actor.posY * view.scale;
@@ -2585,10 +2607,10 @@
           actor.perfect = CONFIG.guard.perfect;
           actor.retry = CONFIG.guard.retry;
         }
-        drain(actor, CONFIG.guard.drain * STEP);
       }
     }
-    if (actor.attack && target && actor.attack.age < actor.attack.spec.windup) {
+    if (actor.attack && target && actor.attack.age < actor.attack.spec.windup &&
+        !(jungle && actor.human && crosshair.on && angleGap(orbit.yaw, directionTo(actor, target)) > .42)) {
       const want = directionTo(actor, target);
       const turn = clamp(Math.atan2(Math.sin(want - actor.facing), Math.cos(want - actor.facing)), -.045, .045);
       actor.facing += turn;
@@ -2613,7 +2635,7 @@
       riposte ? Math.max(18, stats.windup - 6) : stats.windup;
     const multiplier = pounce ? CONFIG.tactics.pounceBonus : heavy ? 1.38 : riposte ? 1.12 : 1;
     const spec = {
-      damage: Math.round(stats.damage * wave.damage * multiplier), cost: heavy ? 22 : 10,
+      damage: Math.round(stats.damage * wave.damage * multiplier), cost: 0,
       windup, active: heavy ? 8 : 6, recovery: stats.recovery + (heavy ? 10 : 0),
       range: stats.range + (heavy ? 14 : 0), arc: stats.arc + (heavy ? 17 : pounce ? -14 : 0),
       side: chance() < .5 ? -1 : 1, drive: pounce ? clamp(distance - 61, 0, 116) : 0,
@@ -2666,7 +2688,6 @@
     }
     if (actor.guardTime && !actor.tired) {
       actor.guarding = true;
-      drain(actor, CONFIG.guard.drain * STEP);
       steer(actor, 0, 0, 0);
       return;
     }
@@ -2899,7 +2920,7 @@
       floatText(target, '闪避', '#9feaff', 22);
       return;
     }
-    const broken = defending && (spec.heavy || target.energy <= guard.cost);
+    const broken = defending && spec.heavy;
     const blocked = defending && !broken;
     if (attack.hit.size === 1) attack.counter = actor.counter > 0;
     const counter = attack.counter;
@@ -2933,7 +2954,7 @@
       duel.damageAngle = angle + Math.PI;
       duel.directionTime = CONFIG.hud.directionTime;
     }
-    if (defending) drain(target, broken ? target.energy : guard.cost);
+    // 格挡不耗体力，只有闪避耗体力
     if (blocked) {
       if (audible) sound('block');
       target.pushX = Math.cos(angle) * spec.push * .31;
@@ -3286,7 +3307,7 @@
       m.pace = gap > 80 ? 1 : 0;
       m.stride += m.pace * .22;
       if (gap <= 84 + (target.radius || 24) && !m.wait) {
-        beginAttack(m, { ...CONFIG.lights[0], damage: m.attackPower, drive: 0, cost: 0, windup: 22, stun: 4, push: 60 });
+        beginAttack(m, { ...CONFIG.lights[0], damage: Math.round(m.attackPower * .55), drive: 0, cost: 0, windup: 22, stun: 4, push: 60 });
         m.wait = 62;
       }
       if (m.wait) m.wait--;
@@ -3678,6 +3699,33 @@
       ctx.translate(0, 12 * fall);
       ctx.rotate((cosine > 0 ? -1 : 1) * fall * 1.5);
       ctx.scale(1 - .38 * fall, 1);
+    }
+
+    const isMonster=!actor.hero&&!actor.minion&&!actor.structure&&!actor.remoteId;
+    if(isMonster){
+      const k=actor.elite?1.22:1, lunge=swing*18;
+      // 四足兽（2D兼容视图）：水平躯干、四腿、兽头、尾巴，绝不人形
+      for(const front of [1,-1]) for(const side of [-1,1]){
+        const phase=Math.sin(actor.stride+(front>0?0:Math.PI)+(side>0?0:Math.PI))*actor.pace;
+        const hip=project(front*34,side*13,42), knee=project(front*36+phase*8,side*16,22), foot=project(front*38+phase*15,side*17,3+Math.max(0,phase)*7);
+        limb(ctx,hip,knee,8*k,material.shade,material.skin,material.muscle);
+        limb(ctx,knee,foot,6*k,material.dark,material.skin,material.muscle);
+      }
+      const tailA=project(-46,0,50), tailB=project(-82,Math.sin(actor.stride*1.3)*8,66);
+      limb(ctx,tailA,tailB,5*k,material.shade,material.skin,material.trim);
+      const body=project(0,0,50);
+      oval(ctx,body.posX,body.posY,52*k,27*k,material.skin,facing*.12);
+      oval(ctx,body.posX,body.posY-6,44*k,20*k,material.muscle,facing*.12);
+      for(let i=0;i<5;i++){const sp=project(30-i*15,0,76);paint(ctx,`M${sp.posX-6} ${sp.posY+8} L${sp.posX} ${sp.posY-14*k} L${sp.posX+7} ${sp.posY+8}Z`,material.dark,material.trim,1.4);}
+      const head=project(58+lunge,0,58-swing*6), snout=project(82+lunge,0,50-swing*6);
+      oval(ctx,head.posX,head.posY,21*k,17*k,material.skin);
+      oval(ctx,snout.posX,snout.posY,17*k,11*k,material.muscle);
+      paint(ctx,`M${snout.posX+8} ${snout.posY+4} L${snout.posX+13} ${snout.posY+17*k} L${snout.posX+17} ${snout.posY+3}Z`,'#fff6dd');
+      paint(ctx,`M${head.posX-8} ${head.posY-13} L${head.posX-24} ${head.posY-34*k} L${head.posX+2} ${head.posY-16}Z`,'#e8d9b0','#3a2a12',1.6);
+      oval(ctx,head.posX+8,head.posY-4,3.4*k,3.4*k,material.trim);
+      if(actor.boss){oval(ctx,body.posX-24,body.posY-34,40*k,13*k,material.dark,-.5);oval(ctx,body.posX+24,body.posY-34,40*k,13*k,material.dark,.5);}
+      ctx.restore();
+      return;
     }
     const hips = project(-3, -twist * 3, 57 - dip);
     const chest = project(lean, twist * 7, 101 - dip - swing * 2);
@@ -4142,7 +4190,7 @@
     label(ctx,`${player.hero.name}·${player.hero.cls}  Lv.${player.level}`,16,22,20,ivory,900,'left');
     label(ctx,`★ ${player.stars}　金 ${player.gold}　木 ${player.wood}`,336,22,17,gold,800,'right');
     label(ctx,`${Math.round(fpsNow)} FPS · ${frameMs.toFixed(1)}ms · 镜头 ${(364/orbit.zoom).toFixed(1)}倍 · 分辨率 ${dynRes.toFixed(2)}倍`,336,42,12.5,'#8df8ce',700,'right',fontFamily,330);
-    const bars=[[player.health,player.maxHealth,'#239c72','生命'],[Math.ceil(player.energy),100,'#bd8527','体力'],[player.xp,xpNeeded(player.level),'#377bc0','经验']];
+    const bars=[[player.health,player.maxHealth,'#239c72','生命'],[Math.ceil(player.energy),100,'#bd8527','体力·闪避'],[player.xp,xpNeeded(player.level),'#377bc0','经验']];
     bars.forEach(([value,total,color,name],index)=>{
       const top=54+index*24;
       ctx.fillStyle='#0a0f10';ctx.fillRect(15,top,322,20);
@@ -4153,7 +4201,7 @@
     label(ctx,`力量 ${strength}　 敏捷 ${agility}　 智力 ${intelligence}`,176,138,17,ivory);
     label(ctx,`攻 ${player.attackPower}　速 ${(60/21*player.haste).toFixed(1)}　甲 ${player.armor.toFixed(1)}　回复 ${player.regen.toFixed(1)}/秒`,176,160,15,'#9cdcc3');
     const cdLeft=Math.ceil((player.skillCd||0)/60);
-    const skillLine=[['Q',player.cdQ,1,Q_NAMES[player.hero.cls]],['E',player.cdE,3,E_NAMES[player.hero.cls]],['R',player.skillCd,5,player.hero.active.name]]
+    const skillLine=[['Q',player.cdQ,1,skillName(player.hero,'Q')],['E',player.cdE,3,skillName(player.hero,'E')],['R',player.skillCd,5,player.hero.active.name]]
       .map(([k,cd,need,name])=>player.level<need?`${k} ${name} ${need}级解锁`:cd>0?`${k} ${name} ${Math.ceil(cd/60)}s`:`${k} ${name} 就绪`).join('　');
     label(ctx,skillLine,10,204,14,'#c8e8ff',800,'left',fontFamily,335);
     if(player.recall)label(ctx,`回城读条 ${Math.ceil(player.recall/60)} 秒（被打断）`,10,270,16,'#92ffc2',900,'left');
@@ -4179,20 +4227,34 @@
     ctx.restore();
     if(duel.boss)bossBar(ctx,scoreY+(ui.compact?91:117)*scale,scale*.9);
     local(ctx,center,bottom,scale);
-    bevel(ctx,-304,-45,608,93,14,'#031815ef','#b49754',1.6);
+    bevel(ctx,-392,-48,784,99,14,'#031815ef','#b49754',1.6);
     player.slots.forEach((id,index)=>{
-      const across=(index-2.5)*66;
-      skillIcon(ctx,skillData[id],across,-9,49);
-      if(id)label(ctx,`${player.learned[id]}`,across+19,6,15,'white');
-      label(ctx,id?skillData[id].name:`槽 ${index+1}`,across,29,id==='command'?13:15,id?ivory:'#93ac99');
+      const across=-238+index*58;
+      skillIcon(ctx,skillData[id],across,-11,44);
+      if(id)label(ctx,`${player.learned[id]}`,across+17,3,14,'white');
+      label(ctx,id?skillData[id].name:`槽 ${index+1}`,across,29,id==='command'?12:14,id?ivory:'#93ac99');
     });
-    hudButton(ctx,'inventory','技能 I',-250,0,85,57);
+    label(ctx,'被动',-93,-38,12,'#93ac99',700);
+    // 主动技能 Q/E/R 常显大图标：名称、冷却、未解锁灰色写等级
+    [['Q',player.cdQ,1,360],['E',player.cdE,3,720],['R',player.skillCd,5,player.hero.active.cd]].forEach(([key,cd,need,full],i)=>{
+      const across=118+i*76, locked=player.level<need, ready=!locked&&!(cd>0);
+      bevel(ctx,across-34,-42,68,84,12,locked?'#141a17':ready?'#14532d':'#0c2720',locked?'#4a554e':ready?player.hero.color:gold,ready?2.6:1.6);
+      label(ctx,key,across-22,-28,17,locked?'#77847a':gold,900);
+      label(ctx,{'坦克':'盾','战士':'剑','射手':'弓','法师':'法','辅助':'心'}[player.hero.cls],across,2,30,locked?'#5f6d62':player.hero.color,900);
+      if(locked)label(ctx,`${need}级解锁`,across,29,13,'#ffb08a',800);
+      else if(cd>0){ctx.fillStyle='#000a';const h=84*Math.min(1,cd/full);ctx.fillRect(across-34,42-h,68,h);
+        label(ctx,`${Math.ceil(cd/60)}s`,across,2,24,'#fff',900);
+        label(ctx,skillName(player.hero,key),across,29,12.5,ivory,700,'center',fontFamily,66);}
+      else label(ctx,skillName(player.hero,key),across,29,12.5,ivory,800,'center',fontFamily,66);
+    });
+    label(ctx,'主动技能',194,-38,12,gold,800);
+    hudButton(ctx,'inventory','技能 I',-338,0,76,57);
     const altar=distanceTo(player,MAP.altar)<165;
-    hudButton(ctx,'site',altar?'祭坛 F':'商店 B',250,0,85,57,altar?'#79eac8':gold);
+    hudButton(ctx,'site',altar?'祭坛 F':'商店 B',348,0,76,57,altar?'#79eac8':gold);
     const hint=hover.startsWith('slot:')?player.slots[Number(hover.slice(5))]:null;
     const status=player.tired?'力竭 · 等待体力恢复':player.counter?'精准格挡 · 反击增伤 60%':duel.raid?'敌方围猎中':`点击技能消耗木材升级　·　${player.level<6?'6 级开启北方祭坛':'北方祭坛按 F 挑战兽王'}`;
     const text=hint?`${skillData[hint].describe(skillPower(hint))} · 升级 ${woodCost(hint)} 木材`:duel.messageTime?duel.message:status;
-    bevel(ctx,-286,-92,572,36,11,'#041915dd');label(ctx,text,0,-74,17,gold,700,'center',fontFamily,550);
+    bevel(ctx,-330,-96,660,36,11,'#041915dd');label(ctx,text,0,-78,17,gold,700,'center',fontFamily,640);
     ctx.restore();
     if(ui.touch && player.health) drawPads(ctx);
     if(player.revive && (!jungle || player.revive<=RULES.revive-32)){
@@ -4304,6 +4366,48 @@
     ctx.restore();
   }
 
+  function drawCrosshair(ctx) {
+    if (!crosshair.on || !duel?.player?.health) return;
+    const cx = width / 2, cy = height / 2, r = CROSS_SIZES[crosshair.size] || 16;
+    const color = CROSS_COLORS[crosshair.color] || CROSS_COLORS[0];
+    ctx.save();
+    ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = 2.4;
+    ctx.shadowColor = '#000'; ctx.shadowBlur = 3;
+    const gap = 5;
+    if (crosshair.style === 0) { // 十字
+      ctx.beginPath();
+      ctx.moveTo(cx - r, cy); ctx.lineTo(cx - gap, cy);
+      ctx.moveTo(cx + gap, cy); ctx.lineTo(cx + r, cy);
+      ctx.moveTo(cx, cy - r); ctx.lineTo(cx, cy - gap);
+      ctx.moveTo(cx, cy + gap); ctx.lineTo(cx, cy + r);
+      ctx.stroke();
+      ctx.beginPath(); ctx.arc(cx, cy, 1.8, 0, TAU); ctx.fill();
+    } else if (crosshair.style === 1) { // 圆圈点
+      ctx.beginPath(); ctx.arc(cx, cy, r, 0, TAU); ctx.stroke();
+      ctx.beginPath(); ctx.arc(cx, cy, 2.2, 0, TAU); ctx.fill();
+    } else if (crosshair.style === 2) { // 叉形
+      const d = r * .72;
+      ctx.beginPath();
+      ctx.moveTo(cx - d, cy - d); ctx.lineTo(cx - gap * .7, cy - gap * .7);
+      ctx.moveTo(cx + d, cy - d); ctx.lineTo(cx + gap * .7, cy - gap * .7);
+      ctx.moveTo(cx - d, cy + d); ctx.lineTo(cx - gap * .7, cy + gap * .7);
+      ctx.moveTo(cx + d, cy + d); ctx.lineTo(cx + gap * .7, cy + gap * .7);
+      ctx.stroke();
+      ctx.beginPath(); ctx.arc(cx, cy, 1.8, 0, TAU); ctx.fill();
+    } else { // 四角框
+      const d = r, l = r * .55;
+      ctx.beginPath();
+      for (const [sx, sy] of [[-1,-1],[1,-1],[-1,1],[1,1]]) {
+        ctx.moveTo(cx + sx * d, cy + sy * d - sy * l);
+        ctx.lineTo(cx + sx * d, cy + sy * d);
+        ctx.lineTo(cx + sx * d - sx * l, cy + sy * d);
+      }
+      ctx.stroke();
+      ctx.beginPath(); ctx.arc(cx, cy, 1.8, 0, TAU); ctx.fill();
+    }
+    ctx.restore();
+  }
+
   function drawPlayHud(ctx) {
     const { player } = duel;
     if (player.health / player.maxHealth <= CONFIG.hud.critical) {
@@ -4344,8 +4448,8 @@
     ctx.fillStyle = '#000f0ccd';
     ctx.fillRect(0, 0, width, height);
     local(ctx, width / 2, height / 2, dialogScale());
-    bevel(ctx, -241, -177, 482, 417, 34, vertical(ctx, -177, 240, '#113b30', '#061f19', '#051913'), '#c09c5a', 2.5);
-    bevel(ctx, -231, -167, 462, 397, 29, null, '#9c865350', 1.7);
+    bevel(ctx, -241, -177, 482, state === State.PAUSE ? 485 : 417, 34, vertical(ctx, -177, 240, '#113b30', '#061f19', '#051913'), '#c09c5a', 2.5);
+    bevel(ctx, -231, -167, 462, state === State.PAUSE ? 465 : 397, 29, null, '#9c865350', 1.7);
     mirrored(ctx, () => {
       diamond(ctx, 206, -141, 7, '#e2b566');
       diamond(ctx, 206, 202, 7, '#bc9756');
@@ -4367,6 +4471,8 @@
     label(ctx, `${player.hero.name} Lv.${player.level}　力敏智 ${player.attributes.join('/')}　★ ${player.stars}`,0,-33,18,gold);
     label(ctx, `击杀 ${player.kills}　死亡 ${player.deaths}　野怪 ${duel.kills}　${timeText()}`,0,-8,16,ivory);
     label(ctx, player.slots.filter(Boolean).map(id=>skillData[id].name+player.learned[id]).join(' ')||'未装配技能',0,12,13,'#99dfc8',700,'center',fontFamily,425);
+    if (state === State.PAUSE && !(duel.surrenderAsk || duel.surrenderVoteAsk))
+      label(ctx, '准星设置（攻击朝准星方向）', 0, 205, 15, gold, 800);
     ctx.restore();
   }
 
@@ -5288,7 +5394,7 @@
     const cls=actor.hero?.cls;
     const basePalette=actor.material || costumes[actor.type] || costumes.warrior;
     const palette=monster&&actor.hero?{...basePalette,skin:actor.hero.dark,muscle:actor.hero.dark,cloth:actor.hero.dark,dark:actor.hero.dark,trim:actor.hero.color}:basePalette;
-    const monsterScale=monster&&actor.hero?({'坦克':1.2,'战士':1.06,'射手':.94,'法师':1.02,'辅助':.97}[cls]||1):monster?.96:1;
+    const monsterScale=monster?(actor.boss?.98:actor.elite?1.08:1.06):1; // 野怪大体型，精英/Boss逐级变大
     const scale=(actor.scale || 1)*monsterScale, posX=actor.posX, posZ=actor.posY, level=floorHeight(posX,posZ);
     const facing=Number.isFinite(actor.facing)?actor.facing:0;
     let motion=bodyStates.get(actor);
@@ -5359,7 +5465,7 @@
         oval3(point(28,25,flank*6),4,4,4,accent);
         bone(point(23,15,flank*7),point(33+extension*32,6,flank*8),4,'#fff0c5','spike');
       }
-      return 48*scale;
+      return 62*scale;
     }
     if(actor.structure){
       const teamTone=actor.team===duel.playerTeam?'#2c7a52':'#8a3324';
@@ -5370,6 +5476,75 @@
       oval3(point(0,actor.structure==='base'?150:128,0),actor.structure==='base'?30:19,actor.structure==='base'?38:26,actor.structure==='base'?30:19,accent,true,0,'gem');
       if(actor.health<actor.maxHealth*.45)draw.puff([posX,level+120*scale,posZ],36*scale,52*scale,'#554a42',.5,2,duel.ticks*.05);
       return (actor.structure==='base'?196:158)*scale;
+    }
+
+    if(monster){
+      // 野怪绝不人形：四足兽/石傀兽/猎手兽/Boss兽，水平躯干+四腿+兽头+尾巴
+      const kind=actor.boss?'boss':actor.type;
+      const M={
+        warrior:{len:54,hgt:25,wid:21,bodyY:46,leg:34,head:17,mesh:'round'},   // 荒野狼兽
+        swift:{len:50,hgt:21,wid:17,bodyY:44,leg:36,head:15,mesh:'round'},     // 疾风豹兽
+        brute:{len:62,hgt:32,wid:27,bodyY:50,leg:36,head:21,mesh:'round'},     // 巨鬃熊兽
+        golem:{len:60,hgt:34,wid:29,bodyY:52,leg:38,head:19,mesh:'rock'},      // 石傀兽
+        hunter:{len:56,hgt:23,wid:18,bodyY:48,leg:38,head:16,mesh:'round'},    // 猎手迅猛兽
+        boss:{len:72,hgt:38,wid:32,bodyY:58,leg:44,head:25,mesh:'round'}       // 赤牙兽王
+      }[kind]||{len:54,hgt:25,wid:21,bodyY:46,leg:34,head:17,mesh:'round'};
+      const k=actor.elite?1.22:1, lunge=extension*22, bodyY=M.bodyY+bob*.5;
+      // 四条兽腿（对角步态）
+      for(const front of [1,-1]) for(const flank of [-1,1]){
+        const phase=Math.sin(gait+(front>0?0:Math.PI)+(flank>0?0:Math.PI))*motion.step;
+        const hipP=point(front*M.len*.62,bodyY-10,flank*M.wid*.72);
+        const kneeP=point(front*M.len*.62+phase*10+(front>0?6:-6),M.leg*.52+Math.max(0,phase)*5,flank*M.wid*.85);
+        const footP=point(front*M.len*.62+phase*20+(front>0?10:-8),3+Math.max(0,phase)*9,flank*M.wid*.9);
+        bone(hipP,kneeP,(kind==='golem'?11:8.5)*k,palette.muscle,M.mesh);
+        bone(kneeP,footP,(kind==='golem'?9:6.5)*k,palette.dark,M.mesh);
+        bone(footP,point(front*M.len*.62+phase*20+24,2,flank*M.wid*.9),3.6,'#ffe7af','spike',true); // 利爪
+      }
+      // 水平兽躯：胸腔+腹+臀
+      oval3(point(0,bodyY,0),M.len*k,M.hgt*k,M.wid*k,palette.skin,false,0,M.mesh);
+      oval3(point(M.len*.45,bodyY+3,0),M.len*.55*k,M.hgt*1.05*k,M.wid*1.02*k,palette.muscle,false,0,M.mesh);
+      oval3(point(-M.len*.5,bodyY+2,0),M.len*.5*k,M.hgt*k,M.wid*k,palette.muscle,false,0,M.mesh);
+      oval3(point(2,bodyY-M.hgt*.55,0),M.len*.7*k,M.hgt*.55*k,M.wid*.8*k,palette.highlight,false,0,M.mesh);
+      // 背刺/石晶/鬃毛
+      const spikes=kind==='boss'?7:kind==='golem'?6:5;
+      for(let i=0;i<spikes;i++){
+        const fx=M.len*.55-i*(M.len*1.1/Math.max(1,spikes-1));
+        bone(point(fx,bodyY+M.hgt*.75,0),point(fx-12,bodyY+M.hgt*.75+(kind==='boss'?34:24)*k,0),
+          (kind==='golem'?7:4.6)*k,kind==='golem'?accent:palette.dark,'spike',kind==='golem'||kind==='boss');
+      }
+      if(kind==='brute'||kind==='boss')oval3(point(M.len*.62,bodyY+10,0),24*k,30*k,26*k,palette.hair,false,0,'leaf'); // 鬃毛
+      if(kind==='golem')for(const flank of [-1,1])oval3(point(6,bodyY+8,flank*M.wid*.8),22*k,20*k,8*k,palette.muscle,false,0,'rock');
+      // 尾巴三节
+      const wag=Math.sin(gait*1.3)*10;
+      const tailLen=kind==='hunter'||kind==='swift'?86:64;
+      bone(point(-M.len*.85,bodyY+8,0),point(-M.len*.85-tailLen*.45,bodyY+16,wag),6*k,palette.skin,'spike');
+      bone(point(-M.len*.85-tailLen*.45,bodyY+16,wag),point(-M.len*.85-tailLen,bodyY+30,wag*1.7),4*k,palette.dark,'spike');
+      bone(point(-M.len*.85-tailLen,bodyY+30,wag*1.7),point(-M.len*.85-tailLen-18,bodyY+42,wag*2),3.4*k,accent,'spike',true);
+      // 兽头：脖颈+头颅+吻部+下颌+獠牙+角+发光眼
+      const headF=M.len*.95+lunge, headY=bodyY+12-extension*7;
+      bone(point(M.len*.55,bodyY+6,0),point(headF-8,headY,0),13*k,palette.muscle,M.mesh);
+      oval3(point(headF,headY,0),M.head*k,M.head*.92*k,M.head*.85*k,palette.skin,false,0,M.mesh);
+      oval3(point(headF+M.head*1.05,headY-4,0),M.head*.95*k,M.head*.55*k,M.head*.62*k,palette.muscle,false,0,M.mesh); // 吻部
+      oval3(point(headF+M.head*1.15,headY-12-extension*8,0),M.head*.85*k,M.head*.34*k,M.head*.55*k,palette.dark,false,0,M.mesh); // 下颌张开咬
+      oval3(point(headF+M.head*1.85,headY-1,0),5*k,4.5*k,5*k,'#2b1410',false,0,'rock'); // 鼻
+      for(const flank of [-1,1]){
+        bone(point(headF+M.head*1.25,headY-9,flank*M.head*.42),point(headF+M.head*1.45,headY-24,flank*M.head*.42),3*k,'#fff6dd','spike',true); // 上獠牙
+        bone(point(headF+M.head*1.05,headY-16-extension*8,flank*M.head*.38),point(headF+M.head*1.2,headY-5-extension*8,flank*M.head*.38),2.6*k,'#fff6dd','spike',true); // 下獠牙
+        const hornLen=(kind==='boss'?46:kind==='brute'?34:kind==='golem'?28:22)*k;
+        bone(point(headF-6,headY+M.head*.7,flank*M.head*.55),point(headF-16-hornLen*.5,headY+M.head*.7+hornLen,flank*(M.head*.55+hornLen*.45)),4.6*k,'#e8d9b0','spike',true); // 角
+        bone(point(headF-10,headY+M.head*.45,flank*M.head*.8),point(headF-24,headY+M.head*1.15,flank*M.head*1.25),3.4*k,palette.dark,'spike'); // 兽耳
+        oval3(point(headF+M.head*.55,headY+5,flank*M.head*.72),3.2*k,3.2*k,3.2*k,accent,true,0,'gem'); // 发光眼
+        if(kind==='hunter')bone(point(headF-14,headY+14,flank*4),point(headF-34,headY+34,flank*7),3*k,accent,'spike',true); // 猎手头冠
+      }
+      if(kind==='boss'){
+        for(const flank of [-1,1]){ // 兽王翼
+          oval3(point(-18,bodyY+42,flank*52),34,10,52,palette.dark,false,flank*.5,'leaf');
+          bone(point(0,bodyY+24,flank*18),point(-42,bodyY+78,flank*86),5,palette.skin,'spike');
+        }
+        oval3(point(M.len*.7,bodyY-4,0),10,13,10,accent,true,0,'gem'); // 胸口兽核
+      }
+      if(actor.elite)oval3(point(0,bodyY+M.hgt+22,0),7,9,7,'#ffd76a',true,0,'gem'); // 精英标记
+      return (actor.boss?168:104)*scale*k;
     }
     const blocky=actor.type==='golem'&&!actor.hero;
     const muscle=blocky?'rock':'round';
@@ -5861,7 +6036,16 @@
       screen.fillRect(0, 0, width, height);
       } }
     screen.setTransform(ratio, 0, 0, ratio, 0, 0);
-    if (state === State.PLAY) drawPlayHud(screen);
+    if (state === State.PICK) {
+      // 倒计时动态绘制（不能画进缓存背景，否则数字不动）
+      const left = Math.max(0, Math.ceil((pickEndsAt - Date.now()) / 1000));
+      const urgent = left <= 10;
+      local(screen, width / 2, 44, 1);
+      bevel(screen, -150, -26, 300, 52, 14, urgent ? '#5c1610e8' : '#06231be8', urgent ? '#ff7a5c' : gold, 2);
+      label(screen, `选角倒计时 ${left} 秒`, 0, 0, 26, urgent ? '#ffb08a' : '#ffe9a8', 900);
+      screen.restore();
+    }
+    if (state === State.PLAY) { drawPlayHud(screen); drawCrosshair(screen); }
     if (state === State.BOOKS) drawBooks(screen);
     if (state === State.PAUSE || state === State.RESULT) drawDialog(screen);
     for (const button of buttons) {
@@ -5876,13 +6060,13 @@
           bevel(screen,-30,-44,60,88,12,active?'#2c5c46':'#071f1bd9',gold,1.6);
           label(screen, dir < 0 ? '‹' : '›', 0, 0, 52, ivory, 900);
           screen.restore();
-        } else if (button.id === 'confirm' || button.id === 'home' || button.id === 'pickCancel') {
+        } else if (button.id === 'confirm' || button.id === 'home' || button.id === 'pickCancel' || button.id.startsWith('cross')) {
           // 确认出战/返回此前只有热区没有绘制，玩家看不见按钮
           const w = button.halfWidth * 2, h = button.halfHeight * 2, primary = button.id === 'confirm';
           local(screen, button.posX, button.posY, 1);
           bevel(screen, -w / 2, -h / 2, w, h, Math.min(20, h / 2.4),
             primary ? (active ? '#a8761c' : '#7a5410') : (active ? '#2c5c46' : '#071f1b'), gold, primary ? 3 : 1.6);
-          label(screen, primary ? (pickReady?'✓ 已确认 · 等待全员':'▶ 确认出战') : button.id==='pickCancel' ? '取消准备' : '‹ 返回', 0, 0, Math.max(16, h * .42), primary ? '#fff3d1' : ivory, 900);
+          label(screen, primary ? (pickReady?'✓ 已确认 · 等待全员':'▶ 确认出战') : button.id==='pickCancel' ? '取消准备' : button.id.startsWith('cross') ? button.text : '‹ 返回', 0, 0, Math.max(13, Math.min(20, h * .42)), primary ? '#fff3d1' : ivory, 900);
           screen.restore();
         }
         continue;
@@ -5924,9 +6108,10 @@
       area('home','返回',center-(tall?250:560)*scale,top+(tall?1330:892)*scale,160*scale,64*scale);
     } else if(state===State.PLAY){
       const {scale,center,bottom,controlsY}=hudMetrics();
-      area('inventory','被动技能册',center-250*scale,bottom,90*scale,62*scale);
-      area('site','商店 / 祭坛',center+250*scale,bottom,90*scale,62*scale);
-      duel.player.slots.forEach((id,index)=>area(`slot:${index}`,id?`升级${skillData[id].name}`:'技能册',center+(index-2.5)*66*scale,bottom,64*scale,84*scale));
+      area('inventory','被动技能册',center-338*scale,bottom,76*scale,62*scale);
+      area('site','商店 / 祭坛',center+348*scale,bottom,76*scale,62*scale);
+      duel.player.slots.forEach((id,index)=>area(`slot:${index}`,id?`升级${skillData[id].name}`:'技能册',center+(-238+index*58)*scale,bottom,56*scale,84*scale));
+      ['Q','E','R'].forEach((key,i)=>area(`skill${key}`,`${key} ${skillName(duel.player.hero,key)}`,center+(118+i*76)*scale,bottom,68*scale,84*scale));
     } else if(state===State.BOOKS){
       const {narrow,scale,span,top}=bookLayout();
       const entry=(id,text,across,down,span,depth)=>area(id,text,width/2+across*scale,top+down*scale,span*scale,depth*scale);
@@ -5959,6 +6144,14 @@
         add('surrenderNo', '拒绝 · 继续战斗', 'secondary', width / 2, height / 2 + 165 * scale, scale);
       } else {
         add(paused ? 'resume' : 'start', paused ? '继续战斗' : '再来一局', 'primary', width / 2, height / 2 + 67 * scale, scale * .93);
+        if (paused) {
+          const bw = 118 * scale;
+          [['crossOn', `准星 ${crosshair.on ? '开' : '关'}`], ['crossStyle', `样式 ${CROSS_STYLES[crosshair.style]}`],
+           ['crossSize', `大小 ${['小','中','大'][crosshair.size]}`], ['crossColor', '颜色 换']]
+            .forEach(([id, text], i) => buttons.push({ id, text, type: 'area',
+              posX: width / 2 + (i - 1.5) * (bw + 8 * scale), posY: height / 2 + 238 * scale,
+              halfWidth: bw / 2, halfHeight: 24 * scale }));
+        }
         // 单机/个人竞技直接退出；只有团队联机才投降投票
         if (paused && lan.mode !== 'single' && gameMode === 'team') add('surrender', '投降', 'secondary', width / 2, height / 2 + 165 * scale, scale);
         else add('home', paused ? '退出游戏' : '返回主页', 'secondary', width / 2, height / 2 + 165 * scale, scale);
@@ -6662,6 +6855,14 @@
 
   function act(action) {
     if(action==='quality')return; // 画质锁定均衡，不能切换
+    if(action.startsWith('cross')) {
+      if(action==='crossOn') crosshair.on = !crosshair.on;
+      if(action==='crossStyle') crosshair.style = (crosshair.style + 1) % CROSS_STYLES.length;
+      if(action==='crossSize') crosshair.size = (crosshair.size + 1) % CROSS_SIZES.length;
+      if(action==='crossColor') crosshair.color = (crosshair.color + 1) % CROSS_COLORS.length;
+      saveCrosshair(); buildButtons(); dirty = true; return;
+    }
+    if(action==='skillQ'||action==='skillE'||action==='skillR'){ queueAction(action==='skillR'?'skill':action); return; }
     if(action.startsWith('mode:') && state===State.START){gameMode=action.slice(5);buildButtons();dirty=true;renderBackground();return;}
     if(action.startsWith('size:') && state===State.START){teamSize=Number(action.slice(5));buildButtons();dirty=true;return;}
     if(action.startsWith('net:') && state===State.START){netIntent=action.slice(4);buildButtons();dirty=true;return;}
@@ -7108,9 +7309,9 @@ if(action.startsWith('page:') && state===State.PICK){return;} // 一面20个不�
 
   canvas.setAttribute('aria-label', descriptions[state]);
   window.__jungleTest = { get duel(){return duel;}, get state(){return state;}, get lan(){return lan;},
-    get chosenHero(){return chosenHero;}, get heroPage(){return heroPage;}, get pointerLocked(){return pointerLocked;},
+    get chosenHero(){return chosenHero;}, get pickEndsAt(){return pickEndsAt;}, get crosshair(){return crosshair;}, skillName, heroDamageScale, get heroPage(){return heroPage;}, get pointerLocked(){return pointerLocked;},
     get quality(){return quality;}, get dynRes(){return dynRes;}, get gameMode(){return gameMode;}, setElapsedTicks(v){elapsedTicks=v;}, get elapsedTicks(){return elapsedTicks;}, get teamSize(){return teamSize;}, LEVEL_CAP, earnExperience, respawnSeconds, castSkill, startRecall, buyRandomBook, resetBuild, inBush, visibleToPlayer, spawnTimedBoss, startFinalPhase, updateBossSchedule, HEROES, act, castActive, pickHero, takenHeroes, allHeroes, MAP, ITEMS, spawnWave, buyGear,
-    handleNetMessage, lockPointer, unlockPointer, setQuality, trackPerformance, buildButtons,
+    handleNetMessage, lockPointer, unlockPointer, setQuality, trackPerformance, buildButtons, refreshStats, heroStrike, beginRoll,
     get buttons(){return buttons;}, keys, queueAction, buyGear, openBooks };
   requestAnimationFrame(frame);
 })();
